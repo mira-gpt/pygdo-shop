@@ -57,7 +57,7 @@ Never use a test provider or fictional tax rules for real sales.
 - `shop.checkout` — review the order and choose a payment method.
 - `shop.orders` — view my orders and their status.
 - `shop.order <id>` — view my saved order details.
-- `shop.manage` — manage products, prices and availability.
+- `shop.manage` — staff dashboard for products, stock, coupons, orders and returns; linked from administration.
 - `shop.product_crud` — staff-only product creation and editing.
 - `shop.warehouse_crud` — staff-only warehouse creation and renaming; new warehouses are active and status cannot yet be edited.
 - `shop.warehouses` — staff-only warehouse list with rename and stock links.

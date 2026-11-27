@@ -66,3 +66,12 @@ class ShopModelTest(GDOTestCase):
                     module.gdo_init_sidebar(page)
                 self.assertEqual(1, page._left_bar.add_field.call_count)
                 self.assertEqual(expected_right, page._right_bar.add_field.call_count)
+
+    def test_admin_dashboard_link(self):
+        module = module_shop()
+        with patch.object(module, 'href', return_value='/shop.manage.html') as href:
+            links = module.gdo_admin_links()
+        href.assert_called_once_with('manage')
+        self.assertEqual(1, len(links))
+        self.assertEqual('/shop.manage.html', links[0]._href)
+        self.assertEqual('shop_manage_link', links[0]._text_key)

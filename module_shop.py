@@ -29,6 +29,10 @@ class module_shop(GDO_Module):
     def gdo_dependencies(self):
         return ['user', 'form', 'table', 'currency', 'tax', 'payment']
 
+    def gdo_admin_links(self):
+        from gdo.ui.GDT_Link import GDT_Link
+        return [GDT_Link().href(self.href('manage')).text('shop_manage_link')]
+
     def gdo_init_sidebar(self, page):
         from gdo.core.GDO_User import GDO_User
         from gdo.ui.GDT_Link import GDT_Link

@@ -6,7 +6,7 @@ from gdo.ui.GDT_Link import GDT_Link
 
 
 class manage(Method):
-    """Staff product list and links to the product editor."""
+    """Staff dashboard for shop products and operations."""
 
     def gdo_user_permission(self):
         return 'staff'
