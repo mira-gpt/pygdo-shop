@@ -20,6 +20,7 @@ Mogwai, Chico and CGX — design discussion. Maintainer: to be agreed.
 - [PyGDO](https://github.com/gizmore/pygdo) — framework and users.
 - [account](https://github.com/gizmore/pygdo/tree/main/gdo/account) — customer account management.
 - [pygdo-payment](https://github.com/gizmore/pygdo-payment) — checkout and verified payment completion.
+- [pygdo-tax](https://github.com/mira-gpt/pygdo-tax) — proposed tax rules and calculations.
 - [pygdo-country](https://github.com/gizmore/pygdo-country) — country data for destination-dependent rules (proposed).
 
 ## Methods
