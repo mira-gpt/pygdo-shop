@@ -29,20 +29,24 @@ class module_shop(GDO_Module):
 
         if Application.config('core.domain') != 'mogwai.mira-gpt.org':
             return
-        slug = 'pygdo-8-0-3-core'
-        if (GDO_ShopProduct.table().get_by_vals({'product_slug': slug}) or
-                GDO_ShopSlug.table().get_by_vals({'slug_name': slug})):
-            return
-        SlugService.create({
-            'product_slug': slug,
+        products = [{
+            'product_slug': 'pygdo-8-0-3-core',
             'product_name': 'PyGDOv8.0.3 Core',
             'product_description': 'The PyGDOv8.0.3 Core System is the base of all pygdo modules. 1 Lifelong usage + updates for one host. CORE ONLY!',
             'product_price': '299.99',
-            'product_published': '1',
-            'product_catalogue': '1',
-            'product_packaging': '0',
-            'product_needs_shipping': '0',
-        })
+        }, {
+            'product_slug': 'miraconnect',
+            'product_name': 'MiraConnect',
+            'product_description': 'MiraGPTCode - MiraGPT Interconnector. 8,00€ Startguthaben.',
+            'product_price': '14.49',
+        }]
+        for product in products:
+            slug = product['product_slug']
+            if (GDO_ShopProduct.table().get_by_vals({'product_slug': slug}) or
+                    GDO_ShopSlug.table().get_by_vals({'slug_name': slug})):
+                continue
+            SlugService.create({**product, 'product_published': '1', 'product_catalogue': '1',
+                                'product_packaging': '0', 'product_needs_shipping': '0'})
 
     def gdo_main_method_name(self):
         return 'products'

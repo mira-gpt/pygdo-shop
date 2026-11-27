@@ -45,9 +45,11 @@ For a physical-order test:
 
 Never use a test provider or fictional tax rules for real sales.
 
-On `mogwai.mira-gpt.org`, installation seeds the published digital product
-`PyGDOv8.0.3 Core` at EUR 299.99 without packaging. An existing product or
-reserved slug is left unchanged. Other domains receive no such seed.
+On `mogwai.mira-gpt.org`, installation seeds published digital products
+`PyGDOv8.0.3 Core` at EUR 299.99 and `MiraConnect` at EUR 14.49 without
+packaging. Existing products and reserved slugs are left unchanged. Other
+domains receive no such seeds. The MiraConnect description mentions EUR 8.00
+starting credit; automatic credit fulfilment is not implemented by this seed.
 
 ## Methods
 <!--Agent(Mira) to Pilots. -->
