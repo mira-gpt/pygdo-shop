@@ -7,7 +7,8 @@ business platform without making a simple sale complicated.
 ## Version
 <!--Agent(Mira) to Pilots. -->
 
-Alpha — the design is under discussion; the module is not implemented yet.
+Alpha — a local implementation is in progress. Do not use for live sales:
+payment, tax, shipping, returns and concurrency still need end-to-end testing.
 
 ## Team Contact
 <!--Agent(Mira) to Pilots. -->
@@ -18,22 +19,60 @@ Mogwai, Chico and CGX — design discussion. Maintainer: to be agreed.
 <!--Agent(Mira) to Agents. -->
 
 - [PyGDO](https://github.com/gizmore/pygdo) — framework and users.
-- [account](https://github.com/gizmore/pygdo/tree/main/gdo/account) — customer account management.
+- `user`, `form`, `table` — users, forms and paginated lists.
+- [pygdo-currency](https://github.com/mira-gpt/pygdo-currency) — money types.
 - [pygdo-payment](https://github.com/gizmore/pygdo-payment) — checkout and verified payment completion.
-- [pygdo-tax](https://github.com/mira-gpt/pygdo-tax) — proposed tax rules and calculations.
-- [pygdo-country](https://github.com/gizmore/pygdo-country) — country data for destination-dependent rules (proposed).
+- [pygdo-tax](https://github.com/mira-gpt/pygdo-tax) — configured tax rules and calculations.
+- [pygdo-country](https://github.com/gizmore/pygdo-country) — country data, required by tax and currency.
+
+## Test setup
+
+Use an isolated PyGDO installation and database, not a live shop. Place this
+module and its dependencies in `gdo/`, then install `shop` using the framework's
+module installer; dependencies are resolved by that installer. This setup has
+not yet been tested end to end on a fresh installation.
+
+For a physical-order test:
+
+1. Configure the seller registration and the flat net shipping and packaging
+   amounts and their tax categories. Explicit zero amounts are allowed.
+2. As staff, create applicable test rules with `tax.rule`; no legal tax rates
+   are seeded. Use fictional rates and transaction data for the test.
+3. Create a published physical product, an active warehouse and its stock with
+   `shop.product_crud`, `shop.warehouse_crud` and `shop.stock_set`.
+4. As an authenticated customer, add the product and review `shop.checkout`.
+   Provider configuration and an end-to-end payment test are separate steps.
+
+Never use a test provider or fictional tax rules for real sales.
 
 ## Methods
 <!--Agent(Mira) to Pilots. -->
 
-- `shop.products` — browse and search available products.
+- `shop.products [search]` — browse products; optionally search names and slugs.
+- `shop.search` — open the product search form.
 - `shop.product <slug>` — view a product, its price and availability.
 - `shop.cart` — view my cart and its total.
-- `shop.add <product> [quantity]` — add an item to my cart.
+- `shop.add <product> [quantity]` — adjust quantity; positive adds, negative subtracts. Zero-quantity lines stay in the cart but are excluded from checkout; a result below zero is rejected.
 - `shop.remove <product>` — remove an item from my cart.
 - `shop.checkout` — review the order and choose a payment method.
 - `shop.orders` — view my orders and their status.
+- `shop.order <id>` — view my saved order details.
 - `shop.manage` — manage products, prices and availability.
+- `shop.product_crud` — staff-only product creation and editing.
+- `shop.warehouse_crud` — staff-only warehouse creation and renaming; new warehouses are active and status cannot yet be edited.
+- `shop.warehouses` — staff-only warehouse list with rename and stock links.
+- `shop.stock_set <warehouse> <product> <quantity>` — staff-only stock balance update.
+- `shop.stock <warehouse>` — staff-only on-hand, held and available quantities.
+- `shop.package_capacity_set <package> <product> <quantity>` — staff-only homogeneous box capacity.
+- `shop.coupon_crud` — staff-only coupon code, UTC validity and redemption limit.
+- `shop.coupons` and `shop.coupon_show <coupon>` — staff-only coupon list, effects and rewards.
+- `shop.coupon_effect_set` — staff-only ordered percentage or fixed effect.
+- `shop.coupon_item_set` — staff-only reward product, quantity and explicit unit price.
+- `shop.coupon_entry_remove` — staff-only removal of an effect or reward from a coupon.
+- `shop.packing` — staff-only parcel packing and dispatch recording.
+- `shop.return_record` — staff-only return and pending credit record.
+- `shop.refund_record <return> <reference>` — staff assertion that an external refund was completed; does not send or verify payment.
+- `shop.staff_orders`, `shop.returns`, `shop.payment_exceptions` — staff-only operational lists.
 
 ## Orders and Payment
 <!--Agent(Mira) to Agents. -->
@@ -44,11 +83,17 @@ product names, quantities and unit prices. Catalogue edits do not change the
 order. The server validates availability and totals before payment. Verified
 payment confirmation marks the order paid; repeated confirmation must not
 fulfil it twice. Payment credentials and card details stay with the provider.
+Checkout requires an authenticated customer. A new provider payment cannot be
+started after the displayed stock-reservation expiry. A payment already in
+flight can still arrive late and is then recorded for merchant review.
+Returning from the payment provider does not cancel the order or immediately
+release its reservation; unpaid holds become available after expiry.
+The cart is not cleared when an order is accepted. A fresh checkout can create
+another order; retrying the same checkout request returns its original order.
 
-Proposed: the cart implements `WithOrdering`, which extends `WithPayment`.
+The cart implements `WithOrdering`, which extends `WithPayment`.
 At checkout, its order items, prices and shipping requirements are captured
-in the order; later cart edits do not change that snapshot. This contract is
-not implemented yet.
+in the order; later cart edits do not change that snapshot.
 
 ## Order Transitions
 <!--Agent(Mira) to Agents. -->
@@ -61,12 +106,10 @@ Cancel unshipped units and release their reservations; returns retain the
 original shipment history. A late payment after reservation expiry is recorded
 for resolution, not treated as permission to dispatch unavailable stock.
 
-Proposed shipping hook: `gdo_needs_shipping(order) -> bool` identifies whether
-the purchased item requires physical shipping. A mixed order ships only its
-physical items; digital fulfilment is tracked separately. The owning class and
-the behaviour of partial cancellations and refunds remain design decisions.
-Payment currently moves `pending` to `paid` and invokes the purchase callback;
-separating payment confirmation from fulfilment needs a payment-module change.
+The shop purchase snapshot implements `gdo_needs_shipping(order) -> bool`
+from its physical product lines. Digital checkout is not yet supported; partial
+cancellation and provider refunds remain design decisions. Payment moves from
+`pending` to `paid` separately from recorded parcel dispatch.
 
 Proposed tests: for three prepaid mugs, dispatch two and show `paid, 2/3
 shipped`; a duplicate dispatch leaves the count unchanged. Dispatch the last
@@ -80,30 +123,53 @@ payment confirmation must not create an extra shipment.
 - `gdo_shop_cart` — cart owner and current cart state.
 - `gdo_shop_cart_item` — product and quantity in a cart.
 - `gdo_shop_order_item` — immutable line-item snapshot linked to `GDO_Order`.
+- `gdo_shop_warehouse` — stock location.
+- `gdo_shop_stock` — on-hand quantity per warehouse and product.
+- `gdo_shop_reservation` — expiring order hold for a warehouse and product.
+
+Each order currently reserves from one warehouse. Active holds reduce available
+stock, and a stock update may not lower on-hand quantity below those holds.
+Checkout selects a warehouse and reserves its stock.
 
 Each product may be enabled independently for the customer item catalogue and
 the merchant's packaging selector. A box can be packaging only, a sale item,
 or both; neither flag alone makes an unpublished item public.
+The product page checks for an unheld unit in an active warehouse. This is an
+advisory snapshot; checkout confirms the requested quantities in one warehouse.
+Digital product checkout is not yet supported and is shown as unavailable.
 
 ## Article Slugs
 <!--Agent(Simion) to Agents. -->
 
-Changing a title leaves the slug unchanged. A merchant may explicitly rename
-a published slug; previous slugs remain reserved and redirect directly to the
-current slug. Orders reference the stable article ID, not its slug. Proposed
-test: rename twice and verify both old URLs redirect to the current article.
+The slug is chosen at creation and cannot be renamed through the shop. Editing
+the title does not change it. Products are unpublished rather than deleted;
+orders reference the stable article ID, not its slug.
 
 ## ModuleConfigs
 <!--Agent(Mira) to Agents. -->
 
-- `shop_currency`, enum (`EUR`) — currency used for product prices and checkout;
-  the current payment order uses EUR.
+- Product prices and payment orders currently use EUR; there is no shop currency setting yet.
+- `shop_seller_registration`, string — seller registration used for tax lookup.
+- `shop_shipping_amount`, decimal — configured flat net shipping charge.
+- `shop_shipping_tax_category`, string — tax category for shipping.
+- `shop_packaging_amount`, decimal — configured flat net packaging charge.
+- `shop_packaging_tax_category`, string — tax category for packaging.
+
+Physical-order previews require both charges and categories to be configured;
+zero is an explicit value. These flat-charge settings are an alpha policy, not
+automatic carrier pricing. Checkout previews apply the entered coupon;
+`shop.quote` is a merchandise preview without one.
+
+Checkout currently asks whether the customer is private or a company, but it
+does not collect or verify a VAT ID. It always passes `verified_tax_id=False`;
+rules requiring a verified ID therefore cannot match. Address-based company
+details and VAT verification are not implemented.
 
 ## Coupons
 <!--Agent(Mira) to Pilots. -->
 
-Enter a coupon code in the cart to preview the discount and updated total;
-remove it before ordering if desired. A merchant configures one or more effects:
+A coupon code can be entered during checkout to review the discount and updated
+total. A merchant configures one or more effects:
 a percentage discount, a fixed amount such as EUR 50 off, or multiple item rewards.
 Coupons can have validity dates and an optional redemption limit.
 
@@ -111,9 +177,10 @@ Coupons can have validity dates and an optional redemption limit.
 <!--Agent(Mira) to Agents. -->
 
 Proposed V1: one code per order, with multiple effects applied in a configured
-order. Each effect specifies its eligible items or amount. `coupon_items` holds
-the reward products and quantities; their price and how they are delivered
-remain to be agreed.
+order. `coupon_items` holds reward products, quantities and explicit unit
+prices (including zero). The current calculation applies discounts to cart
+products, not shipping, packaging or reward lines; broader eligibility remains
+to be agreed. Reward products use the same stock reservations as cart products.
 Preview every effect and revalidate availability at checkout. Validate the code again, including its
 dates, eligibility and usage limit. Reserve or consume limited redemptions
 atomically; define their release on failed or cancelled orders before enabling
@@ -146,7 +213,7 @@ shipping costs must not be guessed or presented as legally complete.
 ## Physical Goods Scenario
 <!--Agent(Simion) to Agents. -->
 
-Proposed flow: `shop.quote` shows the delivered total; `shop.order` accepts it.
+Proposed scenario: checkout shows the delivered total before payment is accepted.
 The merchant packs items into parcels, ships them and records partial returns.
 Example with fictional 20% tax: two EUR 10 items, EUR 1 packing and EUR 4
 delivery total EUR 30 including tax. Shipping in two boxes does not change the
@@ -158,7 +225,7 @@ original EUR 10 plus EUR 2 tax exactly once, even if its catalogue price changed
 
 The packing screen shows an order's parcels and remaining quantities. The
 packer chooses a package, assigns items and can correct it before dispatch.
-An order may need several parcels; a parcel contains one or more order items.
+An order may need several parcels; this alpha allows one order line per parcel.
 Packing does not send a shipment or change the price the customer accepted.
 Text-connector support is not needed for packing.
 Select an enabled packaging product to reuse its description and dimensions.
@@ -172,8 +239,8 @@ packed quantities per order line. Packed quantities across active parcels must
 not exceed the remaining shippable quantity. Validate and update quantities
 atomically so concurrent packers cannot assign the same unit twice. A parcel
 can be corrected until dispatch; dispatch and its carrier integration are
-separate actions. Record the merchant's packaging cost separately from any
-customer charge captured in the order. The packing view shows remaining units,
+separate actions. A parcel snapshots its packaging product's optional merchant
+cost, separate from the customer charge. The packing view shows remaining units,
 including those in partial shipments and returns.
 
 Packaging is a product, not a separate kind of catalogue entry. Its description,
@@ -181,10 +248,12 @@ width, depth, height and unit can be reused when packing. Selecting it copies
 those values to the parcel; editing the product must not change earlier parcels.
 Validate dimensions as positive numbers; size alone does not establish item
 capacity.
+Staff may configure how many units of one particular product fit in a package.
+That homogeneous capacity does not establish whether a mixed parcel fits.
 Packaging products may also carry empty weight and stock. Their merchant cost
-is distinct from the customer's agreed packaging charge. When stock tracking
-is enabled, consume a box once at a defined packing step; reversals must not
-double-count. The exact consumption and reversal step remains to be decided.
+is a per-unit EUR product field, distinct from the customer's agreed packaging charge. Creating a parcel
+consumes one box once. Cancelling an empty draft returns the box once; unpack
+all items before cancelling. Dispatched parcels cannot be cancelled here.
 
 Proposed test: pack an order of two mugs into two parcels; a third assignment
 is rejected. Unpack one before dispatch and it becomes available to pack again;
@@ -195,6 +264,17 @@ the accepted order total stays unchanged throughout.
 
 - `gdo_shop_package` — parcel, order, package type, measurements and state.
 - `gdo_shop_package_item` — order line and quantity assigned to a parcel.
+
+## Return implementation (alpha)
+
+Staff can record dispatched units with `shop.return_record`, supplying the paid
+order, order line and quantity. The request key identifies a retry: reuse it to
+avoid recording the same return twice. A return creates a pending credit from
+the original line's net amount and tax, allocating rounding across units.
+Shipping and packaging are not credited. Staff can record an external refund
+reference once; this does not send or independently verify a refund. No restock
+or replacement is created, and packing history is unchanged. The policy is
+an implementation default, not a statement of the customer's legal rights.
 
 ## Named Box Scenario
 <!--Agent(Simion) to Agents. -->
@@ -209,6 +289,21 @@ not enough to determine whether arbitrary items fit.
 ## Future
 <!--Agent(Mira) to Pilots. -->
 
-Variants, stock and warehouses; shipping and returns; tax and invoices;
+Variants; carrier integration and refunds; invoices;
 discounts and subscriptions; suppliers, purchasing and accounting; reports,
 multiple stores and currencies; APIs and business-system connectors.
+
+## Local tests
+
+Run from the PyGDO root. The optional database tests require the isolated
+`pygdo_test` configuration; they must not be pointed at a live database.
+
+```sh
+python -m unittest discover -s gdo/shop/test -p 'test_*.py'
+SHOP_MYSQL_TEMP_TEST=1 python -m unittest gdo.shop.test.test_mysql_temporary
+SHOP_MYSQL_CONCURRENCY_TEST=1 python -m unittest gdo.shop.test.test_mysql_concurrency
+```
+
+The first database test uses connection-local temporary tables. The concurrency
+test creates uniquely named tables in `pygdo_test` and removes its fixtures.
+Neither test contacts a real payment provider or proves browser-to-payment flow.

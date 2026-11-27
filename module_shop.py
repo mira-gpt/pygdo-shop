@@ -1,0 +1,57 @@
+from gdo.base.GDO_Module import GDO_Module
+from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
+from gdo.shop.GDO_ShopCart import GDO_ShopCart
+from gdo.shop.GDO_ShopCartItem import GDO_ShopCartItem
+from gdo.shop.GDO_ShopCoupon import GDO_ShopCoupon
+from gdo.shop.GDO_ShopCouponEffect import GDO_ShopCouponEffect
+from gdo.shop.GDO_ShopCouponItem import GDO_ShopCouponItem
+from gdo.shop.GDO_ShopOrderItem import GDO_ShopOrderItem
+from gdo.shop.GDO_ShopPackage import GDO_ShopPackage
+from gdo.shop.GDO_ShopPackageItem import GDO_ShopPackageItem
+from gdo.shop.GDO_ShopSlug import GDO_ShopSlug
+from gdo.shop.GDO_ShopStock import GDO_ShopStock
+from gdo.shop.GDO_ShopReservation import GDO_ShopReservation
+from gdo.shop.GDO_ShopCouponUse import GDO_ShopCouponUse
+from gdo.shop.GDO_ShopWarehouse import GDO_ShopWarehouse
+from gdo.shop.GDO_ShopPaymentException import GDO_ShopPaymentException
+from gdo.shop.GDO_ShopPurchase import GDO_ShopPurchase
+from gdo.shop.GDO_ShopPackageCapacity import GDO_ShopPackageCapacity
+from gdo.shop.GDO_ShopCheckout import GDO_ShopCheckout
+from gdo.shop.GDO_ShopReturn import GDO_ShopReturn
+from gdo.core.GDT_String import GDT_String
+from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
+
+
+class module_shop(GDO_Module):
+    def gdo_main_method_name(self):
+        return 'products'
+
+    def gdo_dependencies(self):
+        return ['user', 'form', 'table', 'currency', 'tax', 'payment']
+
+    def gdo_init_sidebar(self, page):
+        from gdo.core.GDO_User import GDO_User
+        from gdo.ui.GDT_Link import GDT_Link
+
+        page._left_bar.add_field(GDT_Link('shop_products').href(self.href('products')).text('shop_browse_products'))
+        user = GDO_User.current()
+        if user.is_authenticated() and user.is_user():
+            page._right_bar.add_field(GDT_Link('shop_cart').href(self.href('cart')).text('shop_view_cart'))
+            page._right_bar.add_field(GDT_Link('shop_orders').href(self.href('orders')).text('shop_my_orders'))
+        if user.is_authenticated() and user.is_staff():
+            page._right_bar.add_field(GDT_Link('shop_manage').href(self.href('manage')).text('shop_manage_link'))
+
+    def gdo_module_config(self):
+        return [GDT_String('shop_seller_registration').maxlen(64),
+                GDT_MoneyAmount('shop_shipping_amount').min(0),
+                GDT_String('shop_shipping_tax_category').maxlen(64),
+                GDT_MoneyAmount('shop_packaging_amount').min(0),
+                GDT_String('shop_packaging_tax_category').maxlen(64)]
+
+    def gdo_classes(self):
+        return [GDO_ShopProduct, GDO_ShopCart, GDO_ShopCartItem,
+                GDO_ShopCoupon, GDO_ShopCouponEffect, GDO_ShopCouponItem,
+                GDO_ShopOrderItem, GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopSlug,
+                GDO_ShopWarehouse, GDO_ShopStock, GDO_ShopReservation, GDO_ShopCouponUse,
+                GDO_ShopPaymentException, GDO_ShopPurchase, GDO_ShopPackageCapacity, GDO_ShopCheckout,
+                GDO_ShopReturn]
