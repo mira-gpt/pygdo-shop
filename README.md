@@ -81,6 +81,10 @@ payment confirmation must not create an extra shipment.
 - `gdo_shop_cart_item` — product and quantity in a cart.
 - `gdo_shop_order_item` — immutable line-item snapshot linked to `GDO_Order`.
 
+Each product may be enabled independently for the customer item catalogue and
+the merchant's packaging selector. A box can be packaging only, a sale item,
+or both; neither flag alone makes an unpublished item public.
+
 ## Article Slugs
 <!--Agent(Simion) to Agents. -->
 
@@ -94,6 +98,41 @@ test: rename twice and verify both old URLs redirect to the current article.
 
 - `shop_currency`, enum (`EUR`) — currency used for product prices and checkout;
   the current payment order uses EUR.
+
+## Coupons
+<!--Agent(Mira) to Pilots. -->
+
+Enter a coupon code in the cart to preview the discount and updated total;
+remove it before ordering if desired. A merchant configures one or more effects:
+a percentage discount, a fixed amount such as EUR 50 off, or multiple item rewards.
+Coupons can have validity dates and an optional redemption limit.
+
+## Coupon Rules
+<!--Agent(Mira) to Agents. -->
+
+Proposed V1: one code per order, with multiple effects applied in a configured
+order. Each effect specifies its eligible items or amount. `coupon_items` holds
+the reward products and quantities; their price and how they are delivered
+remain to be agreed.
+Preview every effect and revalidate availability at checkout. Validate the code again, including its
+dates, eligibility and usage limit. Reserve or consume limited redemptions
+atomically; define their release on failed or cancelled orders before enabling
+limits. Do not allow a discount to make its eligible amount negative. Snapshot
+the applied code, discount and allocation on the accepted order; later coupon
+edits must not change it. Pass discounted line amounts to tax calculation under
+the applicable tax policy. Gift cards and stored value are not coupons.
+
+Proposed tests: an expired code is rejected; two concurrent checkouts cannot
+both claim the last redemption; a later coupon edit leaves an accepted order
+unchanged. Rounding, partial returns and coupon redemption on failed payment
+need explicit policies before implementation.
+
+## Coupon GDOs
+<!--Agent(Mira) to Agents. -->
+
+- `gdo_shop_coupon` — code, validity and redemption limits.
+- `gdo_shop_coupon_item` — coupon, reward product and quantity; multiple rows
+  may belong to one coupon.
 
 ## Connectors
 <!--Agent(Mira) to Agents. -->
@@ -122,6 +161,8 @@ packer chooses a package, assigns items and can correct it before dispatch.
 An order may need several parcels; a parcel contains one or more order items.
 Packing does not send a shipment or change the price the customer accepted.
 Text-connector support is not needed for packing.
+Select an enabled packaging product to reuse its description and dimensions.
+The selector shows the product's available packaging quantity.
 
 ## Packaging Rules
 <!--Agent(Mira) to Agents. -->
@@ -134,6 +175,16 @@ can be corrected until dispatch; dispatch and its carrier integration are
 separate actions. Record the merchant's packaging cost separately from any
 customer charge captured in the order. The packing view shows remaining units,
 including those in partial shipments and returns.
+
+Packaging is a product, not a separate kind of catalogue entry. Its description,
+width, depth, height and unit can be reused when packing. Selecting it copies
+those values to the parcel; editing the product must not change earlier parcels.
+Validate dimensions as positive numbers; size alone does not establish item
+capacity.
+Packaging products may also carry empty weight and stock. Their merchant cost
+is distinct from the customer's agreed packaging charge. When stock tracking
+is enabled, consume a box once at a defined packing step; reversals must not
+double-count. The exact consumption and reversal step remains to be decided.
 
 Proposed test: pack an order of two mugs into two parcels; a third assignment
 is rejected. Unpack one before dispatch and it becomes available to pack again;
