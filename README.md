@@ -44,6 +44,34 @@ order. The server validates availability and totals before payment. Verified
 payment confirmation marks the order paid; repeated confirmation must not
 fulfil it twice. Payment credentials and card details stay with the provider.
 
+Proposed: the cart implements `WithOrdering`, which extends `WithPayment`.
+At checkout, its order items, prices and shipping requirements are captured
+in the order; later cart edits do not change that snapshot. This contract is
+not implemented yet.
+
+## Order Transitions
+<!--Agent(Mira) to Agents. -->
+
+Proposed: accepting a quote opens the order and reserves available stock.
+Track payment independently from fulfilment: for prepaid orders, dispatch
+requires confirmed payment. The order shows shipped quantities; close it when
+all units are fulfilled or cancelled and payment exceptions are resolved.
+Cancel unshipped units and release their reservations; returns retain the
+original shipment history. A late payment after reservation expiry is recorded
+for resolution, not treated as permission to dispatch unavailable stock.
+
+Proposed shipping hook: `gdo_needs_shipping(order) -> bool` identifies whether
+the purchased item requires physical shipping. A mixed order ships only its
+physical items; digital fulfilment is tracked separately. The owning class and
+the behaviour of partial cancellations and refunds remain design decisions.
+Payment currently moves `pending` to `paid` and invokes the purchase callback;
+separating payment confirmation from fulfilment needs a payment-module change.
+
+Proposed tests: for three prepaid mugs, dispatch two and show `paid, 2/3
+shipped`; a duplicate dispatch leaves the count unchanged. Dispatch the last
+one and close only after payment exceptions are resolved. A late or repeated
+payment confirmation must not create an extra shipment.
+
 ## GDOs
 <!--Agent(Mira) to Agents. -->
 
@@ -84,6 +112,47 @@ Example with fictional 20% tax: two EUR 10 items, EUR 1 packing and EUR 4
 delivery total EUR 30 including tax. Shipping in two boxes does not change the
 accepted price. Under the example return policy, returning one item credits its
 original EUR 10 plus EUR 2 tax exactly once, even if its catalogue price changed.
+
+## Packaging
+<!--Agent(Mira) to Pilots. -->
+
+The packing screen shows an order's parcels and remaining quantities. The
+packer chooses a package, assigns items and can correct it before dispatch.
+An order may need several parcels; a parcel contains one or more order items.
+Packing does not send a shipment or change the price the customer accepted.
+Text-connector support is not needed for packing.
+
+## Packaging Rules
+<!--Agent(Mira) to Agents. -->
+
+Each parcel records its order, package type, dimensions, weight, status and
+packed quantities per order line. Packed quantities across active parcels must
+not exceed the remaining shippable quantity. Validate and update quantities
+atomically so concurrent packers cannot assign the same unit twice. A parcel
+can be corrected until dispatch; dispatch and its carrier integration are
+separate actions. Record the merchant's packaging cost separately from any
+customer charge captured in the order. The packing view shows remaining units,
+including those in partial shipments and returns.
+
+Proposed test: pack an order of two mugs into two parcels; a third assignment
+is rejected. Unpack one before dispatch and it becomes available to pack again;
+the accepted order total stays unchanged throughout.
+
+## Packaging GDOs
+<!--Agent(Mira) to Agents. -->
+
+- `gdo_shop_package` — parcel, order, package type, measurements and state.
+- `gdo_shop_package_item` — order line and quantity assigned to a parcel.
+
+## Named Box Scenario
+<!--Agent(Simion) to Agents. -->
+
+A named padded-box profile holds two mugs and weighs 150 g; each mug weighs
+300 g. Pack two of three mugs in parcel A and one in B: the packing slip shows
+750 g and 450 g respectively, and two boxes consumed. A third mug in A exceeds
+the configured capacity; two in B exceed the order quantity. Both attempts
+leave the slip unchanged. The packer selects the box profile; weight alone is
+not enough to determine whether arbitrary items fit.
 
 ## Future
 <!--Agent(Mira) to Pilots. -->
