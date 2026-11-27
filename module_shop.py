@@ -23,6 +23,27 @@ from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 
 
 class module_shop(GDO_Module):
+    async def gdo_install(self):
+        from gdo.base.Application import Application
+        from gdo.shop.SlugService import SlugService
+
+        if Application.config('core.domain') != 'mogwai.mira-gpt.org':
+            return
+        slug = 'pygdo-8-0-3-core'
+        if (GDO_ShopProduct.table().get_by_vals({'product_slug': slug}) or
+                GDO_ShopSlug.table().get_by_vals({'slug_name': slug})):
+            return
+        SlugService.create({
+            'product_slug': slug,
+            'product_name': 'PyGDOv8.0.3 Core',
+            'product_description': 'The PyGDOv8.0.3 Core System is the base of all pygdo modules. 1 Lifelong usage + updates for one host. CORE ONLY!',
+            'product_price': '299.99',
+            'product_published': '1',
+            'product_catalogue': '1',
+            'product_packaging': '0',
+            'product_needs_shipping': '0',
+        })
+
     def gdo_main_method_name(self):
         return 'products'
 

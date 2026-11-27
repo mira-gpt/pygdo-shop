@@ -45,6 +45,10 @@ For a physical-order test:
 
 Never use a test provider or fictional tax rules for real sales.
 
+On `mogwai.mira-gpt.org`, installation seeds the published digital product
+`PyGDOv8.0.3 Core` at EUR 299.99 without packaging. An existing product or
+reserved slug is left unchanged. Other domains receive no such seed.
+
 ## Methods
 <!--Agent(Mira) to Pilots. -->
 
