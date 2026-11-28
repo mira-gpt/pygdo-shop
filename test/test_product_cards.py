@@ -5,6 +5,7 @@ from gdo.base.Application import Application
 from gdo.base.Render import Mode
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct, display_price
 from gdo.shop.method.products import products
+from gdo.shop.method.product import product
 
 
 class ProductCardsTest(GDOTestCase):
@@ -15,6 +16,29 @@ class ProductCardsTest(GDOTestCase):
         self.assertEqual('14.49', display_price('14.4900'))
         self.assertEqual('600.00', display_price('600.0000'))
         self.assertEqual('1.2345', display_price('1.2345'))
+
+    def test_product_page_title_escapes_product_name(self):
+        method = product()
+        method._product_title = 'Duck & <Friends>'
+        self.assertEqual('Duck &amp; &lt;Friends&gt; - Shop', method.gdo_render_title())
+
+    def test_digital_product_available_without_stock(self):
+        method = product()
+        method.param_val = MagicMock(return_value='digital')
+        method.t = MagicMock(side_effect=lambda key, args: key)
+        item = MagicMock()
+        item.gdo_val.side_effect = lambda key: {'product_name': 'Digital', 'product_needs_shipping': '0',
+                                                'product_slug': 'digital'}[key]
+        item.render_card.return_value = 'card'
+        with patch.object(Application, 'IS_HTTP', True), \
+             patch('gdo.shop.method.product.GDO_ShopProduct.table') as table, \
+             patch('gdo.shop.method.product.StockService.has_available') as stock, \
+             patch('gdo.shop.method.product.href', return_value='/shop'):
+            table.return_value.select.return_value.where.return_value.first.return_value.nocache.return_value.exec.return_value.fetch_object.return_value = item
+            method.gdo_execute()
+        stock.assert_not_called()
+        self.assertEqual('shop_digital_available', item.render_card.call_args.kwargs['availability'])
+        self.assertEqual('/shop', item.render_card.call_args.kwargs['add_url'])
 
     def test_catalogue_uses_separate_escaped_cards(self):
         method = products()

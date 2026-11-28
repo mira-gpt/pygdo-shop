@@ -12,10 +12,15 @@ from gdo.shop.StockService import StockService
 
 
 class product(Method):
+    def gdo_render_title(self) -> str:
+        name = getattr(self, '_product_title', None)
+        return f'{html(name)} - Shop' if name else super().gdo_render_title()
+
     def gdo_parameters(self):
         return [GDT_String('slug').maxlen(120).not_null().positional()]
 
     def gdo_execute(self):
+        self._product_title = None
         table = GDO_ShopProduct.table()
         slug = table.quote(self.param_val('slug'))
         item = (table.select().where(f'product_slug={slug} AND product_published=1 '
@@ -33,9 +38,11 @@ class product(Method):
             if Application.IS_HTTP:
                 return GDT_Redirect().href(href('shop', 'product', positional=(item.gdo_val('product_slug'),)))
             self.msg('shop_slug_current', (item.gdo_val('product_slug'),))
-        available = (item.gdo_val('product_needs_shipping') == '1' and
-                     StockService.has_available(item.get_id(), datetime.now(timezone.utc)))
-        availability = self.t('shop_available' if available else 'shop_unavailable', ())
+        self._product_title = item.gdo_val('product_name')
+        digital = item.gdo_val('product_needs_shipping') == '0'
+        available = digital or StockService.has_available(item.get_id(), datetime.now(timezone.utc))
+        availability = self.t('shop_digital_available' if digital else
+                              ('shop_available' if available else 'shop_unavailable'), ())
         if not Application.IS_HTTP:
             return self.reply('shop_product_detail', (item.gdo_val('product_name'),
                               item.gdo_val('product_description') or '', item.gdo_val('product_price'), availability))
