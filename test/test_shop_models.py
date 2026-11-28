@@ -65,6 +65,7 @@ class ShopModelTest(GDOTestCase):
                         patch.object(module, 'href', return_value='/shop'):
                     module.gdo_init_sidebar(page)
                 self.assertEqual(1, page._left_bar.add_field.call_count)
+                self.assertEqual('shopping', page._left_bar.add_field.call_args.args[0]._icon_name)
                 self.assertEqual(expected_right, page._right_bar.add_field.call_count)
 
     def test_admin_dashboard_link(self):

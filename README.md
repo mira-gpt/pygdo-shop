@@ -5,7 +5,11 @@ A shop for products, carts and orders. Start small; grow towards a complete
 business platform without making a simple sale complicated.
 
 Each product can have one optional PNG or JPEG cover, editable by staff and
-shown in the catalogue and product page. Mogwai's install seed fills missing
+shown in the catalogue and product page. A 256×256 thumbnail links to a
+click-to-enlarge view on the product page. Pillow is required for thumbnails.
+The catalogue and detail view reuse `GDO_ShopProduct.render_card()` for their
+responsive product cards, including name, price and optional cover.
+Mogwai's install seed fills missing
 PyGDO core, MiraConnect and PHPGDO7 covers from bundled artwork without
 replacing an existing cover. Existing installations need a schema migration for the new
 `product_image` field before using it.

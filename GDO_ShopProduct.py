@@ -6,6 +6,15 @@ from gdo.core.GDT_Text import GDT_Text
 from gdo.core.GDT_Decimal import GDT_Decimal
 from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 from gdo.file.GDT_File import GDT_File
+from decimal import Decimal
+from gdo.base.Util import html
+from gdo.base.util.href import href
+
+
+def display_price(value):
+    amount = format(Decimal(str(value)), 'f')
+    whole, _, fraction = amount.partition('.')
+    return f'{whole}.{fraction.rstrip("0").ljust(2, "0")}'
 
 
 class GDO_ShopProduct(GDO):
@@ -36,3 +45,25 @@ class GDO_ShopProduct(GDO):
 
     def render_name(self):
         return self.gdo_val('product_name')
+
+    def render_card(self, detailed=False, availability='', add_url=None, add_label=''):
+        """Render the same product in the catalogue or its detailed view."""
+        from gdo.shop.ProductImage import product_image
+        name = html(self.gdo_val('product_name') or '')
+        price = html(display_price(self.gdo_val('product_price')))
+        image = product_image(self, zoom=detailed)
+        picture = image.render_html() if image else ''
+        if not detailed:
+            url = html(href('shop', 'product', positional=(self.gdo_val('product_slug'),)))
+            return (f'<article class="shop-card"><a class="shop-card-link" href="{url}">'
+                    f'{picture}<span class="shop-card-name">{name}</span>'
+                    f'<span class="shop-card-price">{price} EUR</span></a></article>')
+        description = html(self.gdo_val('product_description') or '')
+        status = html(availability)
+        action = (f'<a class="shop-detail-buy" href="{html(add_url)}">{html(add_label)}</a>'
+                  if add_url else '')
+        return (f'<article class="shop-card shop-card-detail"><div class="shop-detail-image">{picture}</div>'
+                f'<div class="shop-detail-content"><h1>{name}</h1>'
+                f'<p class="shop-detail-description">{description}</p>'
+                f'<p class="shop-card-price">{price} EUR</p><p class="shop-detail-status">{status}</p>'
+                f'{action}</div></article>')

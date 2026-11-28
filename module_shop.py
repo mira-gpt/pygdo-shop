@@ -23,6 +23,10 @@ from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 
 
 class module_shop(GDO_Module):
+    def gdo_load_scripts(self, page):
+        self.add_js('js/pygdo-shop.js')
+        self.add_css('css/pygdo-shop.css')
+
     async def gdo_install(self):
         from gdo.base.Application import Application
         from gdo.shop.SlugService import SlugService
@@ -82,7 +86,7 @@ class module_shop(GDO_Module):
         from gdo.core.GDO_User import GDO_User
         from gdo.ui.GDT_Link import GDT_Link
 
-        page._left_bar.add_field(GDT_Link('shop_products').href(self.href('products')).text('shop_browse_products'))
+        page._left_bar.add_field(GDT_Link('shop_products').href(self.href('products')).text('shop_browse_products').icon('shopping'))
         user = GDO_User.current()
         if user.is_authenticated() and user.is_user():
             page._right_bar.add_field(GDT_Link('shop_cart').href(self.href('cart')).text('shop_view_cart'))

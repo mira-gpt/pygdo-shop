@@ -1,11 +1,10 @@
 from gdo.base.Method import Method
 from gdo.base.Application import Application
+from gdo.base.Util import html
 from gdo.base.util.href import href
-from gdo.core.GDT_Container import GDT_Container
 from gdo.core.GDT_String import GDT_String
-from gdo.ui.GDT_Link import GDT_Link
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
-from gdo.shop.ProductImage import product_image
+from gdo.message.GDT_HTML import GDT_HTML
 
 
 class products(Method):
@@ -23,21 +22,21 @@ class products(Method):
             query.where(f'(LOCATE({quoted}, product_name)>0 OR LOCATE({quoted}, product_slug)>0)')
         result = query.order('product_name ASC, product_id ASC').nocache().exec()
         lines = []
-        panel = GDT_Container().vertical() if Application.IS_HTTP else None
+        cards = []
         while (product := result.fetch_object()) is not None:
             label = self.t('shop_product_row', (product.gdo_val('product_slug'),
                                                  product.gdo_val('product_name'),
                                                  product.gdo_val('product_price')))
             lines.append(label)
-            if panel is not None:
-                if image := product_image(product):
-                    panel.add_field(image)
-                panel.add_field(GDT_Link().href(href('shop', 'product', positional=(product.gdo_val('product_slug'),)))
-                                .text_raw(label))
-        if panel is not None:
-            if not lines:
-                panel.add_field(self.reply('shop_no_products'))
-            panel.add_field(GDT_Link().href(href('shop', 'search')).text('shop_search_products'))
-            panel.add_field(GDT_Link().href(href('shop', 'cart')).text('shop_view_cart'))
-            return panel
+            if Application.IS_HTTP:
+                cards.append(product.render_card())
+        if Application.IS_HTTP:
+            content = ''.join(cards) if cards else f'<p>{html(self.t("shop_no_products", ()))}</p>'
+            search_url = html(href('shop', 'search'))
+            cart_url = html(href('shop', 'cart'))
+            search = html(self.t('shop_search_products', ()))
+            cart = html(self.t('shop_view_cart', ()))
+            return GDT_HTML().html(f'<div class="shop-catalog"><div class="shop-grid">{content}</div>'
+                                   f'<nav class="shop-catalog-actions"><a href="{search_url}">{search}</a>'
+                                   f'<a href="{cart_url}">{cart}</a></nav></div>')
         return self.reply('%s', ('\n'.join(lines) if lines else self.t('shop_no_products', ()),))

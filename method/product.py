@@ -1,15 +1,14 @@
 from gdo.base.Method import Method
 from gdo.base.Application import Application
+from gdo.base.Util import html
 from gdo.base.util.href import href
 from gdo.core.GDT_String import GDT_String
 from gdo.net.GDT_Redirect import GDT_Redirect
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
 from gdo.shop.GDO_ShopSlug import GDO_ShopSlug
-from gdo.core.GDT_Container import GDT_Container
-from gdo.ui.GDT_Link import GDT_Link
+from gdo.message.GDT_HTML import GDT_HTML
 from datetime import datetime, timezone
 from gdo.shop.StockService import StockService
-from gdo.shop.ProductImage import product_image
 
 
 class product(Method):
@@ -37,16 +36,14 @@ class product(Method):
         available = (item.gdo_val('product_needs_shipping') == '1' and
                      StockService.has_available(item.get_id(), datetime.now(timezone.utc)))
         availability = self.t('shop_available' if available else 'shop_unavailable', ())
-        detail = self.reply('shop_product_detail', (item.gdo_val('product_name'),
-                            item.gdo_val('product_description') or '', item.gdo_val('product_price'), availability))
         if not Application.IS_HTTP:
-            return detail
-        panel = GDT_Container().vertical()
-        if image := product_image(item, '320'):
-            panel.add_field(image)
-        panel.add_field(detail)
-        if available:
-            panel.add_field(GDT_Link().href(href('shop', 'add', positional=(item.gdo_val('product_slug'),)))
-                            .text('shop_add_to_cart'))
-        return panel.add_fields(GDT_Link().href(href('shop', 'products')).text('shop_browse_products'),
-                                GDT_Link().href(href('shop', 'cart')).text('shop_view_cart'))
+            return self.reply('shop_product_detail', (item.gdo_val('product_name'),
+                              item.gdo_val('product_description') or '', item.gdo_val('product_price'), availability))
+        add_url = href('shop', 'add', positional=(item.gdo_val('product_slug'),)) if available else None
+        card = item.render_card(detailed=True, availability=availability, add_url=add_url,
+                                add_label=self.t('shop_add_to_cart', ()) if available else '')
+        browse = html(self.t('shop_browse_products', ()))
+        cart = html(self.t('shop_view_cart', ()))
+        return GDT_HTML().html(f'<div class="shop-catalog">{card}<nav class="shop-catalog-actions">'
+                               f'<a href="{html(href("shop", "products"))}">{browse}</a>'
+                               f'<a href="{html(href("shop", "cart"))}">{cart}</a></nav></div>')
