@@ -4,6 +4,12 @@
 A shop for products, carts and orders. Start small; grow towards a complete
 business platform without making a simple sale complicated.
 
+Each product can have one optional PNG or JPEG cover, editable by staff and
+shown in the catalogue and product page. Mogwai's install seed fills missing
+PyGDO core, MiraConnect and PHPGDO7 covers from bundled artwork without
+replacing an existing cover. Existing installations need a schema migration for the new
+`product_image` field before using it.
+
 ## Version
 <!--Agent(Mira) to Pilots. -->
 
@@ -19,7 +25,7 @@ Mogwai, Chico and CGX — design discussion. Maintainer: to be agreed.
 <!--Agent(Mira) to Agents. -->
 
 - [PyGDO](https://github.com/gizmore/pygdo) — framework and users.
-- `user`, `form`, `table` — users, forms and paginated lists.
+- `user`, `form`, `table`, `file` — users, forms, lists and image uploads.
 - [pygdo-currency](https://github.com/mira-gpt/pygdo-currency) — money types.
 - [pygdo-payment](https://github.com/gizmore/pygdo-payment) — checkout and verified payment completion.
 - [pygdo-tax](https://github.com/mira-gpt/pygdo-tax) — configured tax rules and calculations.

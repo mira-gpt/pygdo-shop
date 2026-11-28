@@ -9,6 +9,7 @@ from gdo.core.GDT_Container import GDT_Container
 from gdo.ui.GDT_Link import GDT_Link
 from datetime import datetime, timezone
 from gdo.shop.StockService import StockService
+from gdo.shop.ProductImage import product_image
 
 
 class product(Method):
@@ -40,7 +41,10 @@ class product(Method):
                             item.gdo_val('product_description') or '', item.gdo_val('product_price'), availability))
         if not Application.IS_HTTP:
             return detail
-        panel = GDT_Container().vertical().add_field(detail)
+        panel = GDT_Container().vertical()
+        if image := product_image(item, '320'):
+            panel.add_field(image)
+        panel.add_field(detail)
         if available:
             panel.add_field(GDT_Link().href(href('shop', 'add', positional=(item.gdo_val('product_slug'),)))
                             .text('shop_add_to_cart'))

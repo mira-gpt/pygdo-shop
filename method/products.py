@@ -5,6 +5,7 @@ from gdo.core.GDT_Container import GDT_Container
 from gdo.core.GDT_String import GDT_String
 from gdo.ui.GDT_Link import GDT_Link
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
+from gdo.shop.ProductImage import product_image
 
 
 class products(Method):
@@ -29,6 +30,8 @@ class products(Method):
                                                  product.gdo_val('product_price')))
             lines.append(label)
             if panel is not None:
+                if image := product_image(product):
+                    panel.add_field(image)
                 panel.add_field(GDT_Link().href(href('shop', 'product', positional=(product.gdo_val('product_slug'),)))
                                 .text_raw(label))
         if panel is not None:

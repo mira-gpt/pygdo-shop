@@ -39,20 +39,40 @@ class module_shop(GDO_Module):
             'product_name': 'MiraConnect',
             'product_description': 'MiraGPTCode - MiraGPT Interconnector. 8,00€ Startguthaben.',
             'product_price': '14.49',
+        }, {
+            'product_slug': 'phpgdo7',
+            'product_name': 'PHPGDO7',
+            'product_description': 'Das sinnvolle PHP Framework. Core - Unbefristete Einzelplatzlizenz',
+            'product_price': '600.00',
         }]
         for product in products:
             slug = product['product_slug']
-            if (GDO_ShopProduct.table().get_by_vals({'product_slug': slug}) or
-                    GDO_ShopSlug.table().get_by_vals({'slug_name': slug})):
+            existing = GDO_ShopProduct.table().get_by_vals({'product_slug': slug})
+            if existing:
+                self._seed_product_image(existing, slug)
                 continue
-            SlugService.create({**product, 'product_published': '1', 'product_catalogue': '1',
-                                'product_packaging': '0', 'product_needs_shipping': '0'})
+            if GDO_ShopSlug.table().get_by_vals({'slug_name': slug}):
+                continue
+            item = SlugService.create({**product, 'product_published': '1', 'product_catalogue': '1',
+                                       'product_packaging': '0', 'product_needs_shipping': '0'})
+            self._seed_product_image(item, slug)
+
+    def _seed_product_image(self, item, slug):
+        """Fill a missing seed image without replacing an operator's image."""
+        from pathlib import Path
+        from gdo.core.GDO_File import GDO_File
+        if item.gdo_val('product_image'):
+            return
+        path = Path(__file__).parent / 'img' / f'{slug}.png'
+        if path.is_file():
+            image = GDO_File.from_path(str(path)).save()
+            item.save_val('product_image', image.get_id())
 
     def gdo_main_method_name(self):
         return 'products'
 
     def gdo_dependencies(self):
-        return ['user', 'form', 'table', 'currency', 'tax', 'payment']
+        return ['user', 'form', 'table', 'currency', 'tax', 'payment', 'file']
 
     def gdo_admin_links(self):
         from gdo.ui.GDT_Link import GDT_Link
