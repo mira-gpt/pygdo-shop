@@ -1,7 +1,11 @@
+from gdo.base.Application import Application
+from gdo.base.util.href import href
+from gdo.core.GDT_Container import GDT_Container
 from gdo.shop.ShopParamForm import ShopParamForm
 from gdo.core.GDT_String import GDT_String
 from gdo.core.GDT_Int import GDT_Int
 from gdo.shop.CartService import CartService
+from gdo.ui.GDT_Link import GDT_Link
 
 
 class add(ShopParamForm):
@@ -12,12 +16,24 @@ class add(ShopParamForm):
         return False
 
     def gdo_parameters(self):
-        return [GDT_String('product').maxlen(120).not_null().positional(),
-                GDT_Int('quantity').min(-1000000).max(1000000).initial('1').positional()]
+        return [GDT_String('product').label('shop_add_product').maxlen(120).not_null().positional(),
+                GDT_Int('quantity').label('shop_add_quantity').min(-1000000).max(1000000).initial('1').positional()]
+
+    def gdo_submit_button(self):
+        return super().gdo_submit_button().text('shop_add_to_cart')
 
     def form_submitted(self):
         try:
             CartService.change(self._env_user.get_id(), self.param_val('product'), int(self.param_val('quantity') or 1))
         except (ValueError, TypeError):
             return self.err('shop_cart_change_failed')
-        return self.reply('shop_cart_adjusted')
+        message = self.reply('shop_cart_adjusted')
+        if not Application.IS_HTTP:
+            return message
+        return GDT_Container().vertical().add_fields(
+            message,
+            GDT_Container().add_class('shop-catalog-actions').add_fields(
+                GDT_Link().href(href('shop', 'cart')).text('shop_view_cart'),
+                GDT_Link().href(href('shop', 'products')).text('shop_browse_products'),
+            ),
+        )

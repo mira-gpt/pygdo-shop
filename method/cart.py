@@ -9,6 +9,11 @@ from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
 
 
 class cart(Method):
+    def gdo_render_title(self) -> str:
+        title = super().gdo_render_title()
+        count = getattr(self, '_line_item_count', None)
+        return title if count is None else f'{title} ({count})'
+
     def gdo_needs_authentication(self):
         return True
 
@@ -16,6 +21,7 @@ class cart(Method):
         return False
 
     def gdo_execute(self):
+        self._line_item_count = None
         owner = int(self._env_user.get_id())
         rows = (GDO_ShopCartItem.table().select().where(f'item_owner={owner}')
                 .order('item_product ASC').nocache().exec())
@@ -32,6 +38,7 @@ class cart(Method):
             amounts.append((product.gdo_val('product_price'), quantity))
             lines.append(self.t('shop_cart_row', (product.gdo_val('product_name'), quantity,
                                                    product.gdo_val('product_price'))))
+        self._line_item_count = len(lines)
         if lines:
             lines.append(self.t('shop_cart_subtotal', (str(CartService.total(amounts)),)))
         detail = self.reply('%s', ('\n'.join(lines) if lines else self.t('shop_cart_empty', ()),))

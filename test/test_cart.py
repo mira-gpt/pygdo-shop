@@ -1,4 +1,5 @@
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from gdotest.TestUtil import GDOTestCase
@@ -11,9 +12,72 @@ from gdo.base.Application import Application
 from gdo.base.Cache import Cache
 from gdo.base.Render import Mode
 from gdo.base.ParseArgs import ParseArgs
+from gdo.base.Trans import Trans
 
 
 class CartTest(GDOTestCase):
+    def test_cart_page_metadata_is_localized(self):
+        Application.mode(Mode.render_html)
+        lang_dir = Path(__file__).resolve().parents[1] / 'lang'
+        english = {}
+        with patch.object(Trans, 'EN', english), patch.object(Trans, 'CACHE', {'en': english}), \
+                patch.object(cart, 'gdo_module', return_value=MagicMock(get_name='shop')):
+            for iso, title, description in (
+                ('en', 'Shopping cart', 'Review the products in your cart.'),
+                ('de', 'Warenkorb', 'Produkte im Warenkorb ansehen.'),
+            ):
+                with self.subTest(language=iso), Trans(iso):
+                    Trans._load_file(str(lang_dir / f'shop_{iso}.toml'))
+                    method = cart()
+                    self.assertEqual(title, method.gdo_render_title())
+                    self.assertEqual(description, method.gdo_render_descr())
+                    method._line_item_count = 2
+                    self.assertEqual(f'{title} (2)', method.gdo_render_title())
+
+    def test_add_page_labels_are_localized(self):
+        Application.mode(Mode.render_html)
+        lang_dir = Path(__file__).resolve().parents[1] / 'lang'
+        english = {}
+        with patch.object(Trans, 'EN', english), patch.object(Trans, 'CACHE', {'en': english}), \
+                patch.object(add, 'gdo_module', return_value=MagicMock(get_name='shop')):
+            for iso, title, labels in (
+                ('en', 'Add to cart', ['Product', 'Quantity']),
+                ('de', 'In den Warenkorb', ['Produkt', 'Menge']),
+            ):
+                with self.subTest(language=iso), Trans(iso):
+                    Trans._load_file(str(lang_dir / f'shop_{iso}.toml'))
+                    method = add()
+                    self.assertEqual(title, method.gdo_render_title())
+                    self.assertEqual(labels, [field.render_label() for field in method.gdo_parameters()])
+                    self.assertEqual(title, method.gdo_submit_button().render_text())
+
+    def test_cart_title_counts_rows_not_units_or_subtotal(self):
+        Application.mode(Mode.render_cli)
+        method = cart()
+        method._env_user = MagicMock()
+        method._env_user.get_id.return_value = '42'
+        method.reply = MagicMock()
+        method.t = MagicMock(return_value='line')
+        product = MagicMock()
+        product.gdo_val.side_effect = {'product_published': '1', 'product_catalogue': '1',
+                                       'product_name': 'Mug', 'product_slug': 'mug', 'product_price': '3.00'}.__getitem__
+        row = MagicMock()
+        row.gdo_val.side_effect = {'item_product': '1', 'item_quantity': '5'}.__getitem__
+        unavailable = MagicMock()
+        unavailable.gdo_val.return_value = '2'
+        with patch.object(Application, 'IS_HTTP', False), \
+                patch('gdo.base.Method.t', return_value='Shopping cart'), \
+                patch.object(cart, 'gdo_module', return_value=MagicMock(get_name='shop')), \
+                patch('gdo.shop.method.cart.GDO_ShopCartItem.table') as items, \
+                patch('gdo.shop.method.cart.GDO_ShopProduct.table') as products:
+            query = items.return_value.select.return_value.where.return_value.order.return_value.nocache.return_value.exec.return_value
+            query.fetch_object.side_effect = [row, unavailable, None, None]
+            products.return_value.get_by_id.side_effect = [product, None]
+            method.gdo_execute()
+            self.assertEqual('Shopping cart (2)', method.gdo_render_title())
+            method.gdo_execute()
+            self.assertEqual('Shopping cart (0)', method.gdo_render_title())
+
     def test_positional_route_prefills_actual_form_fields(self):
         Cache.init()
         Application.mode(Mode.render_cli)
@@ -79,11 +143,30 @@ class CartTest(GDOTestCase):
                         patch('gdo.form.GDT_CSRF.Cache.get', return_value=['valid']), \
                         patch('gdo.form.GDT_CSRF.Cache.set'), \
                         patch('gdo.shop.method.add.CartService.change') as change:
-                    method.gdo_execute()
+                    result = method.gdo_execute()
                 if should_change:
                     change.assert_called_once_with('42', 'blue-mug', 2)
+                    links = result.get_fields()[1].get_fields()
+                    self.assertEqual(['/shop.cart.html?_lang=en', '/shop.products.html?_lang=en'],
+                                     [link.render_href() for link in links])
                 else:
                     change.assert_not_called()
+
+    def test_add_failure_and_cli_success_do_not_return_links(self):
+        Application.mode(Mode.render_cli)
+        method = add()
+        method._env_user = MagicMock()
+        method.param_val = MagicMock(side_effect={'product': 'mug', 'quantity': '1'}.__getitem__)
+        method.reply = MagicMock()
+        method.err = MagicMock()
+        with patch.object(Application, 'IS_HTTP', True), \
+                patch('gdo.shop.method.add.CartService.change', side_effect=ValueError):
+            self.assertIs(method.err.return_value, method.form_submitted())
+            method.err.assert_called_once_with('shop_cart_change_failed')
+            method.reply.assert_not_called()
+        with patch.object(Application, 'IS_HTTP', False), patch('gdo.shop.method.add.CartService.change'):
+            self.assertIs(method.reply.return_value, method.form_submitted())
+            method.reply.assert_called_once_with('shop_cart_adjusted')
 
     def test_unpublished_item_rolls_back(self):
         db = MagicMock()
