@@ -27,8 +27,8 @@ class ProductCardsTest(GDOTestCase):
         method.param_val = MagicMock(return_value='digital')
         method.t = MagicMock(side_effect=lambda key, args: key)
         item = MagicMock()
-        item.gdo_val.side_effect = lambda key: {'product_name': 'Digital', 'product_needs_shipping': '0',
-                                                'product_slug': 'digital'}[key]
+        item.gdo_val.side_effect = {'product_name': 'Digital', 'product_needs_shipping': '0',
+                                    'product_slug': 'digital'}.get
         item.render_card.return_value = 'card'
         with patch.object(Application, 'IS_HTTP', True), \
              patch('gdo.shop.method.product.GDO_ShopProduct.table') as table, \

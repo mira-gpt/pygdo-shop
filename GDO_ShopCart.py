@@ -46,5 +46,6 @@ class GDO_ShopCart(GDO, WithOrdering):
                           'tax_category': product.gdo_val('product_tax_category'),
                           'weight': product.gdo_val('product_weight'),
                           'weight_unit': product.gdo_val('product_weight_unit'),
+                          'after_paid': product.gdo_val('prod_after_paid'),
                           'product_type': 'physical' if product.gdo_val('product_needs_shipping') == '1' else 'digital'})
         return lines

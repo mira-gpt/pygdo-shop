@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from gdo.base.Application import Application
 from gdo.base.Cache import Cache
 from gdo.base.Render import Mode
+from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
 from gdo.shop.method.product import product
 from gdo.shop.method.products import products
 from gdo.shop.method.search import search
@@ -57,16 +58,19 @@ class CatalogueTest(GDOTestCase):
         method.t = MagicMock(return_value='<script>bad</script>')
         table = MagicMock()
         item = MagicMock()
-        item.gdo_val.return_value = 'mug'
+        item.gdo_val.side_effect = {'product_slug': 'mug', 'product_name': '<script>bad</script>',
+                                    'product_price': '12.00'}.get
+        item.render_card.side_effect = lambda: GDO_ShopProduct.render_card(item)
         table.select.return_value.where.return_value.order.return_value.nocache.return_value.exec.return_value.fetch_object.side_effect = [item, None]
         with patch('gdo.shop.method.products.GDO_ShopProduct.table', return_value=table), \
                 patch('gdo.shop.method.products.Application.IS_HTTP', True), \
-                patch('gdo.shop.method.products.href', return_value='/shop') as make_href:
-            panel = method.gdo_execute()
-        html = panel.get_fields()[0].render_html()
+                patch('gdo.shop.method.products.href', return_value='/shop') as make_href, \
+                patch('gdo.shop.GDO_ShopProduct.href', return_value='/mug') as product_href, \
+                patch('gdo.shop.ProductImage.product_image', return_value=None):
+            html = method.gdo_execute().render_html()
         self.assertNotIn('<script>', html)
         self.assertIn('&lt;script&gt;', html)
-        make_href.assert_any_call('shop', 'product', positional=('mug',))
+        product_href.assert_called_once_with('shop', 'product', positional=('mug',))
         make_href.assert_any_call('shop', 'cart')
 
     def test_detail_quotes_slug_and_filters_visibility(self):

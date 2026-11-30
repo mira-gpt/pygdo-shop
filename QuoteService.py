@@ -27,8 +27,8 @@ class QuoteService:
     @staticmethod
     def fingerprint(quote, warehouse_id):
         """Identify a server-generated quote and warehouse; this is not authorization."""
-        warehouse_id = int(warehouse_id)
-        if warehouse_id <= 0:
+        warehouse_id = int(warehouse_id) if warehouse_id is not None else None
+        if warehouse_id is not None and warehouse_id <= 0:
             raise ValueError('Invalid warehouse')
         payload = json.dumps({'quote': quote, 'warehouse_id': warehouse_id}, sort_keys=True,
                              separators=(',', ':'), ensure_ascii=False, allow_nan=False)
@@ -74,6 +74,8 @@ class QuoteService:
                            'unit_price': str(unit_price), 'tax_category': category,
                            'product_type': product_type, 'weight': line.get('weight'),
                            'weight_unit': line.get('weight_unit'), 'net': str(net), 'tax_rule': deepcopy(rule)})
+            if not is_charge and line.get('after_paid') is not None:
+                quoted[-1]['after_paid'] = deepcopy(line['after_paid'])
         discounts = CouponService.discounts(quoted, effects)
         discount_total = Decimal('0.00')
         for line, discount in zip(quoted, discounts):

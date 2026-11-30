@@ -11,6 +11,8 @@ class PackingService:
         purchase = order.get_item()
         if not isinstance(purchase, GDO_ShopPurchase) or purchase.gdo_val('purchase_owner') != order.gdo_val('order_user'):
             raise ValueError('Order is not a shop purchase')
+        if not purchase.gdo_needs_shipping(order):
+            return {}
         warehouse_id = int(purchase.gdo_val('purchase_warehouse'))
         now = StockService._utc(now)
         balances = (GDO_ShopStock.table().select().where(f'stock_warehouse={warehouse_id}')
@@ -243,6 +245,8 @@ class PackingService:
             purchase = order.get_item()
             if not isinstance(purchase, GDO_ShopPurchase) or purchase.gdo_val('purchase_owner') != order.gdo_val('order_user'):
                 raise ValueError('Order is not a shop purchase')
+            if not purchase.gdo_needs_shipping(order):
+                raise ValueError('Order does not need shipping')
             warehouse_id = int(purchase.gdo_val('purchase_warehouse'))
             product = (GDO_ShopProduct.table().select().where(f'product_id={package_product_id}')
                        .first().nocache().exec().fetch_object())

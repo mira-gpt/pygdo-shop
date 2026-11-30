@@ -9,6 +9,7 @@ from gdo.core.GDT_Decimal import GDT_Decimal
 from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 from gdo.payment.GDO_Order import GDO_Order
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
+from gdo.shop.GDT_AfterPayment import GDT_AfterPayment
 
 
 class GDO_ShopOrderItem(GDO):
@@ -25,6 +26,7 @@ class GDO_ShopOrderItem(GDO):
                 GDT_MoneyAmount('order_item_discount').not_null(),
                 GDT_MoneyAmount('order_item_tax').not_null(),
                 GDT_Bool('order_item_shipping').not_null(),
+                GDT_AfterPayment('order_item_after_paid'),
                 GDT_Decimal('order_item_weight').digits(9, 3).min(0),
                 GDT_String('order_item_weight_unit').maxlen(16),
                 GDT_Serialize('order_item_tax_rule').not_null()]

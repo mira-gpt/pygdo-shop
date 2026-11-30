@@ -9,6 +9,7 @@ from gdo.shop.GDO_ShopCart import GDO_ShopCart
 from gdo.shop.GDO_ShopCheckout import GDO_ShopCheckout
 from gdo.shop.GDO_ShopOrderItem import GDO_ShopOrderItem
 from gdo.shop.GDO_ShopPurchase import GDO_ShopPurchase
+from gdo.shop.GDT_AfterPayment import GDT_AfterPayment
 from gdo.shop.QuoteService import QuoteService
 from gdo.shop.CouponService import CouponService
 from gdo.shop.ReservationService import ReservationService
@@ -39,8 +40,10 @@ class CheckoutService:
         if coupon:
             lines.extend(coupon['rewards'])
         physical = any(line['product_type'] == 'physical' for line in lines)
-        if physical and (not isinstance(address, str) or not address.strip() or len(address) > 2000):
-            raise ValueError('A shipping address is required')
+        for line in lines:
+            line['after_paid'] = GDT_AfterPayment.prepare(line.get('after_paid'), line['quantity'])
+        if physical and (not shipping or not isinstance(address, str) or not address.strip() or len(address) > 2000):
+            raise ValueError('A shipping country and address are required')
         context = {'seller_country': 'DE', 'seller_registration': registration,
                    'billing_country': billing, 'shipping_country': shipping,
                    'customer_type': customer_type, 'tax_date': now.date().isoformat(),
@@ -64,11 +67,12 @@ class CheckoutService:
         """Recalculate and atomically create an order and stock holds.
 
         Request keys are owner-scoped; a retry returns the original order.
-        Digital-only orders are rejected until their fulfilment path is connected.
+        Digital lines require an explicit after-payment action.
         """
-        owner_id, warehouse_id = int(user.get_id()), int(warehouse_id)
+        owner_id = int(user.get_id())
+        warehouse_id = int(warehouse_id) if warehouse_id is not None else None
         now = StockService._utc(now)
-        if (min(owner_id, warehouse_id) <= 0 or not isinstance(fingerprint, str) or
+        if (owner_id <= 0 or (warehouse_id is not None and warehouse_id <= 0) or not isinstance(fingerprint, str) or
                 not re.fullmatch(r'[0-9a-f]{64}', fingerprint) or not isinstance(request_key, str) or
                 not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', request_key, flags=re.ASCII)):
             raise ValueError('Invalid checkout request')
@@ -94,26 +98,31 @@ class CheckoutService:
                     raise ValueError('Prior order not found')
                 db.commit()
                 return order
-            warehouse = (GDO_ShopWarehouse.table().select().where(f'warehouse_id={warehouse_id}')
-                         .for_update().first().nocache().exec().fetch_object())
-            if not warehouse or warehouse.gdo_val('warehouse_active') != '1':
-                raise ValueError('Warehouse is unavailable')
             quote = CheckoutService.calculate(cart, user, details, now, lock=True)
             if not hmac.compare_digest(QuoteService.fingerprint(quote, warehouse_id), fingerprint):
                 raise ValueError('The quote changed; review it again')
-            if any(line['kind'] == 'product' and line['product_type'] == 'digital' for line in quote['lines']):
-                raise ValueError('Digital product fulfillment is not yet supported')
             items = {}
             for line in quote['lines']:
-                if line['kind'] == 'product' and line['product_type'] == 'physical':
+                if line['kind'] != 'product':
+                    continue
+                if line['product_type'] == 'digital' and not line.get('after_paid'):
+                    raise ValueError('Digital product has no supported fulfillment action')
+                if line['product_type'] == 'physical':
                     product_id = int(line['product_id'])
                     items[product_id] = items.get(product_id, 0) + int(line['quantity'])
-            if not items:
-                raise ValueError('Digital-only checkout is not yet supported')
+            if not items and quote['coupon']:
+                raise ValueError('Digital-only checkout does not support coupons yet')
+            if items:
+                if warehouse_id is None:
+                    raise ValueError('A warehouse is required for physical products')
+                warehouse = (GDO_ShopWarehouse.table().select().where(f'warehouse_id={warehouse_id}')
+                             .for_update().first().nocache().exec().fetch_object())
+                if not warehouse or warehouse.gdo_val('warehouse_active') != '1':
+                    raise ValueError('Warehouse is unavailable')
             expires = now + timedelta(minutes=15)
             quote['reservation_expires'] = expires.strftime('%Y-%m-%d %H:%M:%S UTC')
             purchase = GDO_ShopPurchase.blank({'purchase_owner': str(owner_id),
-                                               'purchase_warehouse': str(warehouse_id),
+                                               'purchase_warehouse': str(warehouse_id) if items else None,
                                                'purchase_coupon': str(quote['coupon']['id']) if quote['coupon'] else None,
                                                'purchase_quote': json.dumps(quote, ensure_ascii=False)})
             purchase._checkout_authorized = True
@@ -130,11 +139,13 @@ class CheckoutService:
                     'order_item_cancelled': '0', 'order_item_unit_price': line['unit_price'],
                     'order_item_discount': line['discount'], 'order_item_tax': line['tax'],
                     'order_item_shipping': '1' if line['product_type'] == 'physical' else '0',
+                    'order_item_after_paid': json.dumps(line['after_paid']) if line.get('after_paid') else None,
                     'order_item_weight': line.get('weight'), 'order_item_weight_unit': line.get('weight_unit'),
                     'order_item_tax_rule': json.dumps(line['tax_rule'], ensure_ascii=False),
                 }).insert()
-            ReservationService.reserve(order.get_id(), owner_id, warehouse_id, items, now, expires,
-                                       quote['coupon']['id'] if quote['coupon'] else None)
+            if items:
+                ReservationService.reserve(order.get_id(), owner_id, warehouse_id, items, now, expires,
+                                           quote['coupon']['id'] if quote['coupon'] else None)
             GDO_ShopCheckout.blank({'checkout_owner': str(owner_id), 'checkout_key': request_key,
                                     'checkout_fingerprint': fingerprint, 'checkout_order': str(order.get_id())}).insert()
             db.commit()

@@ -37,12 +37,12 @@ class checkout(MethodForm):
         if Application.IS_HTTP:
             form.add_field(GDT_CSRF())
         form.add_fields(GDT_String('billing_country').maxlen(2).ascii().not_null(),
-                        GDT_String('shipping_country').maxlen(2).ascii().not_null(),
+                        GDT_String('shipping_country').maxlen(2).ascii(),
                         GDT_Enum('customer_type').choices({'private': 'private', 'company': 'company'})
                         .initial('private').not_null(),
-                        GDT_Text('shipping_address').maxlen(2000).not_null(),
+                        GDT_Text('shipping_address').maxlen(2000),
                         GDT_String('coupon').maxlen(64).ascii(),
-                        GDT_WarehouseSelect('warehouse').not_null(),
+                        GDT_WarehouseSelect('warehouse'),
                         GDT_Hidden('fingerprint').initial(''),
                         GDT_Hidden('request_key').initial(secrets.token_urlsafe(24)))
         form.actions().add_field(GDT_Submit('preview').text('shop_checkout_preview').calling(self.preview).default_button())
@@ -57,16 +57,19 @@ class checkout(MethodForm):
 
     def preview(self):
         try:
-            warehouse_id = int(self.param_val('warehouse'))
+            warehouse_id = int(warehouse) if (warehouse := self.param_val('warehouse')) else None
             cart = GDO_ShopCart.blank({'cart_owner': str(self._env_user.get_id())})
             quote = CheckoutService.calculate(cart, self._env_user, self._details(), datetime.now(timezone.utc))
             self.parameter('fingerprint').val(QuoteService.fingerprint(quote, warehouse_id))
             lines = [QuoteService.describe(quote)]
             context = quote['tax_context']
             if context.get('shipping_address'):
+                if warehouse_id is None:
+                    raise ValueError('A warehouse is required for physical products')
                 lines.append(f"Deliver to: {context['shipping_address']} ({context['shipping_country']})")
             lines.append(f"Billing country: {context['billing_country']}; customer type: {context['customer_type']}")
-            lines.append('Preview only. Accepting reserves stock before payment.')
+            if context.get('shipping_address'):
+                lines.append('Preview only. Accepting reserves stock before payment.')
             lines.append('Your cart stays unchanged after ordering; a new checkout can create another order.')
             self._quote_summary = '\n'.join(lines)
         except (ValueError, TypeError):
@@ -75,7 +78,8 @@ class checkout(MethodForm):
 
     def accept(self):
         try:
-            order = CheckoutService.accept(self._env_user, int(self.param_val('warehouse')), self._details(),
+            warehouse_id = int(warehouse) if (warehouse := self.param_val('warehouse')) else None
+            order = CheckoutService.accept(self._env_user, warehouse_id, self._details(),
                                            self.param_val('fingerprint'), self.param_val('request_key'),
                                            datetime.now(timezone.utc))
         except (ValueError, TypeError):

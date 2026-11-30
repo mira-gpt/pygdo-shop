@@ -41,7 +41,9 @@ class product(Method):
         self._product_title = item.gdo_val('product_name')
         digital = item.gdo_val('product_needs_shipping') == '0'
         available = digital or StockService.has_available(item.get_id(), datetime.now(timezone.utc))
-        availability = self.t('shop_digital_available' if digital else
+        digital_status = ('shop_digital_checkout' if digital and item.gdo_val('prod_after_paid')
+                          else 'shop_digital_available')
+        availability = self.t(digital_status if digital else
                               ('shop_available' if available else 'shop_unavailable'), ())
         if not Application.IS_HTTP:
             return self.reply('shop_product_detail', (item.gdo_val('product_name'),

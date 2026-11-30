@@ -64,6 +64,7 @@ class CouponService:
                             'product_type': 'physical' if product.gdo_val('product_needs_shipping') == '1' else 'digital',
                             'weight': product.gdo_val('product_weight'), 'weight_unit': product.gdo_val('product_weight_unit'),
                             'discountable': False, 'coupon_reward': True})
+            rewards[-1]['after_paid'] = product.gdo_val('prod_after_paid')
         if not effects and not rewards:
             raise ValueError('Coupon has no effects')
         return {'id': coupon_id, 'code': coupon.gdo_val('coupon_code'), 'effects': effects, 'rewards': rewards}

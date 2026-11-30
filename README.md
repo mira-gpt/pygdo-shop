@@ -101,7 +101,7 @@ payment confirmation marks the order paid; repeated confirmation must not
 fulfil it twice. Payment credentials and card details stay with the provider.
 Checkout requires an authenticated customer. A new provider payment cannot be
 started after the displayed stock-reservation expiry. A payment already in
-flight can still arrive late and is then recorded for merchant review.
+flight can still arrive late; expired physical holds are recorded for merchant review.
 Returning from the payment provider does not cancel the order or immediately
 release its reservation; unpaid holds become available after expiry.
 The cart is not cleared when an order is accepted. A fresh checkout can create
@@ -110,6 +110,15 @@ another order; retrying the same checkout request returns its original order.
 The cart implements `WithOrdering`, which extends `WithPayment`.
 At checkout, its order items, prices and shipping requirements are captured
 in the order; later cart edits do not change that snapshot.
+
+Staff may enter an optional JSON object in the product's `prod_after_paid`
+field. Its `action` must be implemented by exactly one enabled module; this
+field never executes Python text. Checkout validates and snapshots the
+configuration in `order_item_after_paid`. On verified capture,
+`GDT_AfterPayment.execute_paid(order, line)` dispatches the snapshot within
+the payment transaction. Actions must be database-transactional so they can
+roll back with stock and the paid marker. An invalid action blocks checkout;
+a verified capture that can no longer fulfil goes to review.
 
 ## Order Transitions
 <!--Agent(Mira) to Agents. -->
@@ -123,7 +132,9 @@ original shipment history. A late payment after reservation expiry is recorded
 for resolution, not treated as permission to dispatch unavailable stock.
 
 The shop purchase snapshot implements `gdo_needs_shipping(order) -> bool`
-from its physical product lines. Digital checkout is not yet supported; partial
+from its physical product lines. Digital checkout requires a configured
+after-payment action. Digital-only orders need no shipment, address or
+warehouse and currently do not accept coupons. Partial
 cancellation and provider refunds remain design decisions. Payment moves from
 `pending` to `paid` separately from recorded parcel dispatch.
 
@@ -152,7 +163,7 @@ the merchant's packaging selector. A box can be packaging only, a sale item,
 or both; neither flag alone makes an unpublished item public.
 The product page checks for an unheld unit in an active warehouse. This is an
 advisory snapshot; checkout confirms the requested quantities in one warehouse.
-Digital product checkout is not yet supported and is shown as unavailable.
+Digital products without a supported after-payment action cannot be checked out.
 
 ## Article Slugs
 <!--Agent(Simion) to Agents. -->

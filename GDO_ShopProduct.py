@@ -6,6 +6,7 @@ from gdo.core.GDT_Text import GDT_Text
 from gdo.core.GDT_Decimal import GDT_Decimal
 from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 from gdo.file.GDT_File import GDT_File
+from gdo.shop.GDT_AfterPayment import GDT_AfterPayment
 from decimal import Decimal
 from gdo.base.Util import html
 from gdo.base.util.href import href
@@ -32,6 +33,7 @@ class GDO_ShopProduct(GDO):
             GDT_Bool('product_catalogue').not_null().initial('1'),
             GDT_Bool('product_packaging').not_null().initial('0'),
             GDT_Bool('product_needs_shipping').not_null().initial('0'),
+            GDT_AfterPayment('prod_after_paid'),
             GDT_Decimal('product_width').digits(9, 3).min(0.001),
             GDT_Decimal('product_depth').digits(9, 3).min(0.001),
             GDT_Decimal('product_height').digits(9, 3).min(0.001),
