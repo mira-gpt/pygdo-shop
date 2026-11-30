@@ -9,7 +9,7 @@
 .shop-card-detail { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 2rem; padding: 1.5rem; max-width: 960px; }
 .shop-detail-image img { max-width: 100%; height: auto; object-fit: contain; }
 .shop-detail-content h1 { margin: 0 0 1rem; }
-.shop-detail-description { white-space: pre-wrap; line-height: 1.6; }
+.shop-detail-description, .shop-detail-long-description { white-space: pre-wrap; line-height: 1.6; }
 .shop-detail-buy { display: inline-block; padding: .7rem 1rem; background: #1665a6; color: white; border-radius: .3rem; }
 @media (max-width: 640px) { .shop-card-detail { grid-template-columns: 1fr; } }
 .shop-catalog-actions { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: 1.5rem; }

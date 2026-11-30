@@ -27,7 +27,8 @@ class product_crud(MethodCrud):
         return self.get_form()
 
     def gdo_form_fields(self, gdo):
-        names = ['product_name', 'product_description', 'product_image', 'product_price', 'product_cost', 'product_tax_category',
+        names = ['product_name', 'product_description', 'product_long_description',
+                 'product_image', 'product_price', 'product_cost', 'product_tax_category',
                  'product_published', 'product_catalogue', 'product_packaging',
                  'product_needs_shipping', 'prod_after_paid', 'product_width', 'product_depth', 'product_height',
                  'product_dimension_unit', 'product_weight', 'product_weight_unit']

@@ -21,15 +21,20 @@ class products(Method):
             quoted = table.quote(term)
             query.where(f'(LOCATE({quoted}, product_name)>0 OR LOCATE({quoted}, product_slug)>0)')
         result = query.order('product_name ASC, product_id ASC').nocache().exec()
+        items = []
+        while (item := result.fetch_object()) is not None:
+            items.append(item)
+        translations = GDO_ShopProduct.translations_for(items)
         lines = []
         cards = []
-        while (product := result.fetch_object()) is not None:
+        for product in items:
+            texts = translations.get(product.translation_object_key(), {})
             label = self.t('shop_product_row', (product.gdo_val('product_slug'),
-                                                 product.gdo_val('product_name'),
+                                                 texts.get('product_name', product.gdo_val('product_name')),
                                                  product.gdo_val('product_price')))
             lines.append(label)
             if Application.IS_HTTP:
-                cards.append(product.render_card())
+                cards.append(product.render_card(translations=texts))
         if Application.IS_HTTP:
             content = ''.join(cards) if cards else f'<p>{html(self.t("shop_no_products", ()))}</p>'
             search_url = html(href('shop', 'search'))

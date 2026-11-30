@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from gdotest.TestUtil import GDOTestCase
 from gdo.base.Application import Application
+from gdo.base.GDO_GDOTable import GDO_GDOTable
+from gdo.language.GDO_I18n import GDO_I18n
 from gdo.shop.CartService import CartService
 from gdo.shop.GDO_ShopCartItem import GDO_ShopCartItem
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
@@ -56,35 +58,58 @@ from unittest.mock import MagicMock
 
 @unittest.skipUnless(os.environ.get('SHOP_MYSQL_TEMP_TEST') == '1', 'requires isolated MySQL test config')
 class TemporaryMySQLTest(GDOTestCase):
+    def create_temporary_tables(self, db, *classes):
+        original = db.query
+        with patch.object(db, 'query', side_effect=lambda query, *args, **kwargs:
+                          original(query.replace('CREATE TABLE IF NOT EXISTS ',
+                                                 'CREATE TEMPORARY TABLE ', 1), *args, **kwargs)):
+            for cls in classes:
+                table = cls.table()
+                db.create_table(table)
+                self.addCleanup(original, f'DROP TEMPORARY TABLE IF EXISTS {table.gdo_table_name()}')
+
+    def test_product_translation_round_trip(self):
+        Application.init_test(os.getcwd())
+        db = Application.db()
+        if not db or Application.config('db.name') != 'pygdo_test':
+            self.skipTest('isolated pygdo_test database unavailable')
+        self.create_temporary_tables(db, GDO_ShopProduct, GDO_GDOTable, GDO_I18n)
+        GDO_GDOTable.blank({'gdot_module': '21', 'gdot_name': 'GDO_ShopProduct'}).insert()
+        with patch.object(GDO_ShopProduct, 'gdo_module') as module:
+            module.return_value.get_id.return_value = '21'
+            item = GDO_ShopProduct.blank({
+                'product_slug': 'i18n-test', 'product_name': 'Source', 'product_price': '1.00',
+                'product_long_description': 'Source details',
+            }).insert()
+            item.set_translation('product_name', 'de', 'Größe "und" Maß')
+            item.set_translation('product_name', 'de', 'Do not replace', overwrite=False)
+            item.set_translation('product_long_description', 'de', 'Zusatzmodule kosten extra.')
+            by_object = GDO_ShopProduct.translations_for([item], 'DE')
+            self.assertEqual({'product_name': 'Größe "und" Maß',
+                              'product_long_description': 'Zusatzmodule kosten extra.'},
+                             by_object[item.translation_object_key()])
+            self.assertEqual('Source', item.translated('product_name', 'fr'))
+            self.assertEqual('Größe "und" Maß', item.column('product_name').translated('de'))
+            with patch.object(GDO_I18n, 'replace', side_effect=AssertionError('Must update in place')):
+                item.set_translation('product_name', 'de', 'Aktualisierter Titel')
+            self.assertEqual('Aktualisierter Titel', item.translated('product_name', 'de'))
+            item.set_translation('product_name', 'de', None)
+            self.assertEqual('Source', item.translated('product_name', 'de'))
+            item.delete()
+            self.assertEqual('0', str(GDO_I18n.table().select('COUNT(*)').exec().fetch_val()))
+
     def test_cart_round_trip(self):
         Application.init_test(os.getcwd())
         db = Application.db()
         if not db or Application.config('db.name') != 'pygdo_test':
             self.skipTest('isolated pygdo_test database unavailable')
-        original = db.query
-        with patch.object(db, 'query', side_effect=lambda query, *args, **kwargs:
-                          original(query.replace('CREATE TABLE IF NOT EXISTS ',
-                                                 'CREATE TEMPORARY TABLE ', 1), *args, **kwargs)):
-            db.create_table(GDO_ShopProduct.table())
-            db.create_table(GDO_ShopCart.table())
-            db.create_table(GDO_ShopCartItem.table())
-            db.create_table(GDO_ShopSlug.table())
-            db.create_table(GDO_Order.table())
-            db.create_table(GDO_ShopWarehouse.table())
-            db.create_table(GDO_ShopStock.table())
-            db.create_table(GDO_ShopReservation.table())
-            db.create_table(GDO_ShopCoupon.table())
-            db.create_table(GDO_ShopCouponUse.table())
-            db.create_table(GDO_ShopCouponEffect.table())
-            db.create_table(GDO_ShopCouponItem.table())
-            db.create_table(GDO_ShopPaymentException.table())
-            db.create_table(GDO_ShopPackageCapacity.table())
-            db.create_table(GDO_ShopOrderItem.table())
-            db.create_table(GDO_ShopPackage.table())
-            db.create_table(GDO_ShopPackageItem.table())
-            db.create_table(GDO_ShopCheckout.table())
-            db.create_table(GDO_ShopReturn.table())
-            db.create_table(GDO_TaxRule.table())
+        self.create_temporary_tables(
+            db, GDO_ShopProduct, GDO_ShopCart, GDO_ShopCartItem, GDO_ShopSlug, GDO_Order, GDO_ShopWarehouse,
+            GDO_ShopStock, GDO_ShopReservation, GDO_ShopCoupon, GDO_ShopCouponUse, GDO_ShopCouponEffect,
+            GDO_ShopCouponItem, GDO_ShopPaymentException, GDO_ShopPackageCapacity, GDO_ShopOrderItem,
+            GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopCheckout, GDO_ShopReturn, GDO_TaxRule,
+        )
+        self.enterContext(patch.object(GDO_ShopProduct, 'translation_table_id', return_value=None))
         staff = MagicMock()
         staff.is_authenticated.return_value = True
         staff.get_id.return_value = '101'

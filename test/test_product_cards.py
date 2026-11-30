@@ -48,29 +48,34 @@ class ProductCardsTest(GDOTestCase):
         first.gdo_val.side_effect = lambda key: {'product_slug': 'first', 'product_name': '<First>', 'product_price': '14.4900'}[key]
         second = MagicMock()
         second.gdo_val.side_effect = lambda key: {'product_slug': 'second', 'product_name': 'Second', 'product_price': '600.0000'}[key]
-        first.render_card.side_effect = lambda: GDO_ShopProduct.render_card(first)
-        second.render_card.side_effect = lambda: GDO_ShopProduct.render_card(second)
+        first.render_card.side_effect = lambda **kwargs: GDO_ShopProduct.render_card(first, **kwargs)
+        second.render_card.side_effect = lambda **kwargs: GDO_ShopProduct.render_card(second, **kwargs)
         with patch.object(Application, 'IS_HTTP', True), \
              patch('gdo.shop.method.products.GDO_ShopProduct.table') as table, \
+             patch.object(GDO_ShopProduct, 'translations_for',
+                          return_value={first.translation_object_key(): {'product_name': '<First DE>'}}) as load, \
              patch('gdo.shop.method.products.href', return_value='/shop'), \
              patch('gdo.shop.GDO_ShopProduct.href', return_value='/product'), \
              patch('gdo.shop.ProductImage.product_image', return_value=None):
             table.return_value.select.return_value.where.return_value.order.return_value.nocache.return_value.exec.return_value.fetch_object.side_effect = [first, second, None]
             content = method.gdo_execute().render_html()
         self.assertEqual(2, content.count('<article class="shop-card">'))
-        self.assertIn('&lt;First&gt;', content)
+        load.assert_called_once_with([first, second])
+        self.assertIn('&lt;First DE&gt;', content)
         self.assertIn('14.49 EUR', content)
         self.assertIn('600.00 EUR', content)
         self.assertNotIn('14.4900 EUR', content)
 
     def test_detail_card_escapes_text_and_shows_availability(self):
         item = MagicMock()
-        item.gdo_val.side_effect = lambda key: {'product_name': '<Name>', 'product_price': '14.4900',
-                                                'product_description': '<script>'}[key]
+        item.gdo_val.side_effect = {'product_name': '<Name>', 'product_price': '14.4900',
+                                    'product_description': '<script>'}.get
         with patch('gdo.shop.ProductImage.product_image', return_value=None):
-            content = GDO_ShopProduct.render_card(item, detailed=True, availability='Unavailable')
+            content = GDO_ShopProduct.render_card(item, detailed=True, availability='Unavailable',
+                                                  translations={'product_long_description': '<License>'})
         self.assertIn('&lt;Name&gt;', content)
         self.assertIn('&lt;script&gt;', content)
+        self.assertIn('&lt;License&gt;', content)
         self.assertIn('14.49 EUR', content)
         self.assertIn('Unavailable', content)
         self.assertNotIn('shop-detail-buy', content)

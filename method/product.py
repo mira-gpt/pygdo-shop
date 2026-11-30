@@ -38,7 +38,8 @@ class product(Method):
             if Application.IS_HTTP:
                 return GDT_Redirect().href(href('shop', 'product', positional=(item.gdo_val('product_slug'),)))
             self.msg('shop_slug_current', (item.gdo_val('product_slug'),))
-        self._product_title = item.gdo_val('product_name')
+        translations = item.translations()
+        self._product_title = translations.get('product_name', item.gdo_val('product_name'))
         digital = item.gdo_val('product_needs_shipping') == '0'
         available = digital or StockService.has_available(item.get_id(), datetime.now(timezone.utc))
         digital_status = ('shop_digital_checkout' if digital and item.gdo_val('prod_after_paid')
@@ -46,11 +47,15 @@ class product(Method):
         availability = self.t(digital_status if digital else
                               ('shop_available' if available else 'shop_unavailable'), ())
         if not Application.IS_HTTP:
-            return self.reply('shop_product_detail', (item.gdo_val('product_name'),
-                              item.gdo_val('product_description') or '', item.gdo_val('product_price'), availability))
+            description = translations.get('product_description', item.gdo_val('product_description'))
+            long_text = translations.get('product_long_description', item.gdo_val('product_long_description'))
+            description = '\n\n'.join(filter(None, (description, long_text)))
+            return self.reply('shop_product_detail', (self._product_title,
+                              description, item.gdo_val('product_price'), availability))
         add_url = href('shop', 'add', positional=(item.gdo_val('product_slug'),)) if available else None
         card = item.render_card(detailed=True, availability=availability, add_url=add_url,
-                                add_label=self.t('shop_add_to_cart', ()) if available else '')
+                                add_label=self.t('shop_add_to_cart', ()) if available else '',
+                                translations=translations)
         browse = html(self.t('shop_browse_products', ()))
         cart = html(self.t('shop_view_cart', ()))
         return GDT_HTML().html(f'<div class="shop-catalog">{card}<nav class="shop-catalog-actions">'

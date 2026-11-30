@@ -9,7 +9,7 @@ shown in the catalogue and product page. A 256×256 thumbnail links to a
 click-to-enlarge view on the product page. Pillow is required for thumbnails.
 The catalogue and detail view reuse `GDO_ShopProduct.render_card()` for their
 responsive product cards, including name, price and optional cover.
-Mogwai's install seed fills missing
+Mogwai's `dog_website` install seed fills missing
 PyGDO core, MiraConnect and PHPGDO7 covers from bundled artwork without
 replacing an existing cover. Existing installations need a schema migration for the new
 `product_image` field before using it.
@@ -55,11 +55,11 @@ For a physical-order test:
 
 Never use a test provider or fictional tax rules for real sales.
 
-On `mogwai.mira-gpt.org`, installation seeds published digital products
-`PyGDOv8.0.3 Core` at EUR 299.99 and `MiraConnect` at EUR 14.49 without
-packaging. Existing products and reserved slugs are left unchanged. Other
-domains receive no such seeds. The MiraConnect description mentions EUR 8.00
-starting credit; automatic credit fulfilment is not implemented by this seed.
+Shop itself does not seed a catalogue. The Mogwai catalogue belongs to
+`dog_website`. Product titles, short descriptions and optional long descriptions
+fall back to their source fields when the requested language has no translation.
+The catalogue loads translations for all displayed products together; search
+and sort still use the source title. Core's shared `GDO_I18n` table stores translations.
 
 ## Methods
 <!--Agent(Mira) to Pilots. -->

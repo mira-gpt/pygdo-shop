@@ -27,40 +27,6 @@ class module_shop(GDO_Module):
         self.add_js('js/pygdo-shop.js')
         self.add_css('css/pygdo-shop.css')
 
-    async def gdo_install(self):
-        from gdo.base.Application import Application
-        from gdo.shop.SlugService import SlugService
-
-        if Application.config('core.domain') != 'mogwai.mira-gpt.org':
-            return
-        products = [{
-            'product_slug': 'pygdo-8-0-3-core',
-            'product_name': 'PyGDOv8.0.3 Core',
-            'product_description': 'The PyGDOv8.0.3 Core System is the base of all pygdo modules. 1 Lifelong usage + updates for one host. CORE ONLY!',
-            'product_price': '299.99',
-        }, {
-            'product_slug': 'miraconnect',
-            'product_name': 'MiraConnect',
-            'product_description': 'MiraGPTCode - MiraGPT Interconnector. 8,00€ Startguthaben.',
-            'product_price': '14.49',
-        }, {
-            'product_slug': 'phpgdo7',
-            'product_name': 'PHPGDO7',
-            'product_description': 'Das sinnvolle PHP Framework. Core - Unbefristete Einzelplatzlizenz',
-            'product_price': '600.00',
-        }]
-        for product in products:
-            slug = product['product_slug']
-            existing = GDO_ShopProduct.table().get_by_vals({'product_slug': slug})
-            if existing:
-                self._seed_product_image(existing, slug)
-                continue
-            if GDO_ShopSlug.table().get_by_vals({'slug_name': slug}):
-                continue
-            item = SlugService.create({**product, 'product_published': '1', 'product_catalogue': '1',
-                                       'product_packaging': '0', 'product_needs_shipping': '0'})
-            self._seed_product_image(item, slug)
-
     def _seed_product_image(self, item, slug):
         """Fill a missing seed image without replacing an operator's image."""
         from pathlib import Path
@@ -76,7 +42,7 @@ class module_shop(GDO_Module):
         return 'products'
 
     def gdo_dependencies(self):
-        return ['user', 'form', 'table', 'currency', 'tax', 'payment', 'file']
+        return ['user', 'form', 'table', 'currency', 'tax', 'payment', 'file', 'language']
 
     def gdo_admin_links(self):
         from gdo.ui.GDT_Link import GDT_Link

@@ -60,9 +60,10 @@ class CatalogueTest(GDOTestCase):
         item = MagicMock()
         item.gdo_val.side_effect = {'product_slug': 'mug', 'product_name': '<script>bad</script>',
                                     'product_price': '12.00'}.get
-        item.render_card.side_effect = lambda: GDO_ShopProduct.render_card(item)
+        item.render_card.side_effect = lambda **kwargs: GDO_ShopProduct.render_card(item, **kwargs)
         table.select.return_value.where.return_value.order.return_value.nocache.return_value.exec.return_value.fetch_object.side_effect = [item, None]
         with patch('gdo.shop.method.products.GDO_ShopProduct.table', return_value=table), \
+                patch.object(GDO_ShopProduct, 'translations_for', return_value={}), \
                 patch('gdo.shop.method.products.Application.IS_HTTP', True), \
                 patch('gdo.shop.method.products.href', return_value='/shop') as make_href, \
                 patch('gdo.shop.GDO_ShopProduct.href', return_value='/mug') as product_href, \

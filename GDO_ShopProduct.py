@@ -2,10 +2,11 @@ from gdo.base.GDO import GDO
 from gdo.core.GDT_AutoInc import GDT_AutoInc
 from gdo.core.GDT_Bool import GDT_Bool
 from gdo.core.GDT_String import GDT_String
-from gdo.core.GDT_Text import GDT_Text
 from gdo.core.GDT_Decimal import GDT_Decimal
 from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 from gdo.file.GDT_File import GDT_File
+from gdo.language.GDT_I18n import GDT_I18n, GDT_I18nText
+from gdo.language.WithTranslation import WithTranslation
 from gdo.shop.GDT_AfterPayment import GDT_AfterPayment
 from decimal import Decimal
 from gdo.base.Util import html
@@ -18,13 +19,14 @@ def display_price(value):
     return f'{whole}.{fraction.rstrip("0").ljust(2, "0")}'
 
 
-class GDO_ShopProduct(GDO):
+class GDO_ShopProduct(WithTranslation, GDO):
     def gdo_columns(self):
         return [
             GDT_AutoInc('product_id'),
             GDT_String('product_slug').maxlen(120).not_null().unique(),
-            GDT_String('product_name').maxlen(255).not_null(),
-            GDT_Text('product_description'),
+            GDT_I18n('product_name').maxlen(255).not_null(),
+            GDT_I18nText('product_description'),
+            GDT_I18nText('product_long_description'),
             GDT_File('product_image').images().no_delete(True).label('shop_product_image'),
             GDT_MoneyAmount('product_price').not_null().min(0),
             GDT_MoneyAmount('product_cost').min(0),
@@ -48,10 +50,11 @@ class GDO_ShopProduct(GDO):
     def render_name(self):
         return self.gdo_val('product_name')
 
-    def render_card(self, detailed=False, availability='', add_url=None, add_label=''):
+    def render_card(self, detailed=False, availability='', add_url=None, add_label='', translations=None):
         """Render the same product in the catalogue or its detailed view."""
         from gdo.shop.ProductImage import product_image
-        name = html(self.gdo_val('product_name') or '')
+        translations = translations or {}
+        name = html(translations.get('product_name', self.gdo_val('product_name')) or '')
         price = html(display_price(self.gdo_val('product_price')))
         image = product_image(self, zoom=detailed)
         picture = image.render_html() if image else ''
@@ -60,7 +63,10 @@ class GDO_ShopProduct(GDO):
             return (f'<article class="shop-card"><a class="shop-card-link" href="{url}">'
                     f'{picture}<span class="shop-card-name">{name}</span>'
                     f'<span class="shop-card-price">{price} EUR</span></a></article>')
-        description = html(self.gdo_val('product_description') or '')
+        description = html(translations.get('product_description', self.gdo_val('product_description')) or '')
+        long_text = translations.get('product_long_description', self.gdo_val('product_long_description'))
+        long_description = (f'<p class="shop-detail-long-description">{html(long_text)}</p>'
+                            if long_text else '')
         status = html(availability)
         action = (f'<a class="shop-detail-buy" href="{html(add_url)}">{html(add_label)}</a>'
                   if add_url else '')
@@ -68,4 +74,4 @@ class GDO_ShopProduct(GDO):
                 f'<div class="shop-detail-content"><h1>{name}</h1>'
                 f'<p class="shop-detail-description">{description}</p>'
                 f'<p class="shop-card-price">{price} EUR</p><p class="shop-detail-status">{status}</p>'
-                f'{action}</div></article>')
+                f'{action}{long_description}</div></article>')
