@@ -4,10 +4,14 @@ from gdo.base.Cache import Cache
 from gdo.base.Render import Mode
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
 from gdo.shop.GDO_ShopPackage import GDO_ShopPackage
+from gdo.shop.method.manage import ProductOrder, manage
 from gdo.shop.method.product_crud import product_crud
 from gdo.shop.method.warehouse_crud import warehouse_crud
 from gdo.shop.module_shop import module_shop
-from unittest.mock import MagicMock, patch
+from gdo.table.GDT_Table import GDT_Table
+from gdo.table.MethodQueryTable import MethodQueryTable
+from gdo.ui.GDT_Menu import GDT_Menu
+from unittest.mock import MagicMock, call, patch
 
 
 class ShopModelTest(GDOTestCase):
@@ -76,3 +80,28 @@ class ShopModelTest(GDOTestCase):
         self.assertEqual(1, len(links))
         self.assertEqual('/shop.manage.html', links[0]._href)
         self.assertEqual('shop_manage_link', links[0]._text_key)
+
+    def test_manage_wraps_product_table_with_two_menus_and_keeps_permissions(self):
+        Application.mode(Mode.render_html)
+        method = manage()
+        table = GDT_Table()
+        self.assertEqual('staff', method.gdo_user_permission())
+        self.assertFalse(method.gdo_in_channels())
+        self.assertEqual(['product_name', 'product_slug', 'product_price', 'product_published'],
+                         [field.get_name() for field in method.gdo_table_headers()])
+        with patch.object(MethodQueryTable, 'gdo_execute', return_value=table):
+            panel = method.gdo_execute()
+            top, middle, bottom = panel._fields
+            self.assertIsInstance(top, GDT_Menu)
+            self.assertIs(middle, table)
+            self.assertIsInstance(bottom, GDT_Menu)
+            self.assertEqual(14, len(top._fields) + len(bottom._fields))
+            method._raw_args.mode = 'json'
+            self.assertIs(method.gdo_execute(), table)
+
+    def test_manage_only_uses_known_product_sort_fields(self):
+        order = ProductOrder('o')
+        query = MagicMock()
+        with patch.object(order, 'get_val', return_value=['product_price DESC', 'product_cost ASC', 'product_name sideways']):
+            order.order_query(query)
+        self.assertEqual([call('product_price DESC'), call('product_id ASC')], query.order.call_args_list)

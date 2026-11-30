@@ -115,12 +115,8 @@ class ShopNavigationTest(GDOTestCase):
         product.get_id.return_value = '7'
         product.gdo_val.side_effect = lambda name: {'product_name': '<script>bad</script>',
                                                    'product_slug': 'safe', 'product_price': '10'}[name]
-        table = MagicMock()
-        table.select.return_value.order.return_value.nocache.return_value.exec.return_value.fetch_object.side_effect = [product, None]
-        with patch('gdo.shop.method.manage.GDO_ShopProduct.table', return_value=table), \
-                patch('gdo.shop.method.manage.href', return_value='/shop') as make_href:
-            panel = manage().gdo_execute()
-        text = panel.get_fields()[1].render_text(Mode.render_html)
+        with patch('gdo.shop.method.manage.href', return_value='/shop') as make_href:
+            text = manage().render_product_name(None, product)
         self.assertNotIn('<script>', text)
         self.assertIn('&lt;script&gt;', text)
-        self.assertFalse(any(call.args[:2] == ('shop', 'rename_slug') for call in make_href.call_args_list))
+        make_href.assert_called_once_with('shop', 'product_crud', '&id=7')

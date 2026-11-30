@@ -17,3 +17,12 @@
 .shop-image-zoom::backdrop { background: rgba(0, 0, 0, .8); }
 .shop-image-zoom img { display: block; max-width: 90vw; max-height: 90vh; object-fit: contain; }
 .shop-image-close { position: absolute; top: .5rem; right: .5rem; font-size: 2rem; cursor: pointer; }
+[data-shop-manage] > .gdt-menu {
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-block: .75rem;
+}
+
+[data-shop-manage] > .gdt-menu > .gdt-button {
+    margin-inline: 0;
+}
