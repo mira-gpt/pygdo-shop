@@ -70,12 +70,15 @@ class ProductCardsTest(GDOTestCase):
         item = MagicMock()
         item.gdo_val.side_effect = {'product_name': '<Name>', 'product_price': '14.4900',
                                     'product_description': '<script>'}.get
+        long_text = '<License>\n\nGitHub: https://github.com/gizmore/pygdo\nGitHub: javascript:alert(1)'
         with patch('gdo.shop.ProductImage.product_image', return_value=None):
             content = GDO_ShopProduct.render_card(item, detailed=True, availability='Unavailable',
-                                                  translations={'product_long_description': '<License>'})
+                                                  translations={'product_long_description': long_text})
         self.assertIn('&lt;Name&gt;', content)
         self.assertIn('&lt;script&gt;', content)
         self.assertIn('&lt;License&gt;', content)
+        self.assertIn('<a href="https://github.com/gizmore/pygdo">gizmore/pygdo</a>', content)
+        self.assertNotIn('href="javascript:', content)
         self.assertIn('14.49 EUR', content)
         self.assertIn('Unavailable', content)
         self.assertNotIn('shop-detail-buy', content)

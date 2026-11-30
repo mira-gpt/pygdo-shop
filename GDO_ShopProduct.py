@@ -1,3 +1,5 @@
+import re
+
 from gdo.base.GDO import GDO
 from gdo.core.GDT_AutoInc import GDT_AutoInc
 from gdo.core.GDT_Bool import GDT_Bool
@@ -11,6 +13,13 @@ from gdo.shop.GDT_AfterPayment import GDT_AfterPayment
 from decimal import Decimal
 from gdo.base.Util import html
 from gdo.base.util.href import href
+
+
+_GITHUB_REPO_LINE = re.compile(r'^GitHub: (https://github\.com/([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+))$', re.MULTILINE)
+
+
+def _render_long_description(text):
+    return _GITHUB_REPO_LINE.sub(lambda match: f'GitHub: <a href="{match[1]}">{match[2]}</a>', html(text))
 
 
 def display_price(value):
@@ -65,7 +74,7 @@ class GDO_ShopProduct(WithTranslation, GDO):
                     f'<span class="shop-card-price">{price} EUR</span></a></article>')
         description = html(translations.get('product_description', self.gdo_val('product_description')) or '')
         long_text = translations.get('product_long_description', self.gdo_val('product_long_description'))
-        long_description = (f'<p class="shop-detail-long-description">{html(long_text)}</p>'
+        long_description = (f'<p class="shop-detail-long-description">{_render_long_description(long_text)}</p>'
                             if long_text else '')
         status = html(availability)
         action = (f'<a class="shop-detail-buy" href="{html(add_url)}">{html(add_label)}</a>'
