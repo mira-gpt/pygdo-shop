@@ -632,19 +632,25 @@ class TemporaryMySQLTest(GDOTestCase):
                                            'product_price': '2', 'product_tax_category': 'standard',
                                            'product_published': '1', 'product_catalogue': '1',
                                            'product_packaging': '0', 'product_needs_shipping': '0'})
-            CartService.change(54321, 'mug', 1)
             CartService.change(54321, 'download', 1)
-            mixed_user = MagicMock()
-            mixed_user.get_id.return_value = '54321'
-            mixed_user.get_lang_iso.return_value = 'en'
-            mixed_cart = GDO_ShopCart.blank({'cart_owner': '54321'})
-            mixed_quote = CheckoutService.calculate(mixed_cart, mixed_user, details, checkout_now)
-            mixed_fp = QuoteService.fingerprint(mixed_quote, warehouse_c.get_id())
-            count_before = int(GDO_Order.table().select('COUNT(*)').nocache().exec().fetch_val())
-            with self.assertRaises(ValueError):
-                CheckoutService.accept(mixed_user, warehouse_c.get_id(), details, mixed_fp,
-                                       'mixed-checkout-01', checkout_now)
-            self.assertEqual(count_before, int(GDO_Order.table().select('COUNT(*)').nocache().exec().fetch_val()))
+            digital_user = MagicMock()
+            digital_user.get_id.return_value = '54321'
+            digital_user.get_lang_iso.return_value = 'en'
+            digital_cart = GDO_ShopCart.blank({'cart_owner': '54321'})
+            digital_details = {'billing_country': 'DE', 'customer_type': 'private'}
+            digital_quote = CheckoutService.calculate(digital_cart, digital_user, digital_details, checkout_now)
+            digital_fp = QuoteService.fingerprint(digital_quote, None)
+            digital_order = CheckoutService.accept(digital_user, None, digital_details, digital_fp,
+                                                   'digital-checkout-01', checkout_now)
+            self.assertIsNone(GDO_ShopReservation.table().select()
+                              .where(f'reservation_order={int(digital_order.get_id())}')
+                              .first().nocache().exec().fetch_object())
+            with patch.object(GDO_Order, 'gdo_value', lambda order, name:
+                              digital_user if name == 'order_user' else original_value(order, name)), \
+                    patch('gdo.payment.GDO_Order.ModuleLoader.instance', return_value=loader):
+                self.assertFalse(digital_order.get_item().gdo_needs_shipping(digital_order))
+                self.assertTrue(asyncio.run(digital_order.complete('digital-capture-01', processor='test')))
+            self.assertEqual('paid', digital_order.gdo_val('order_status'))
         with self.assertRaises(ValueError):
             PackingService.assign_order_line(parcel_b.get_id(), line.get_id(), 2)
         self.assertEqual(0, PackingService.assign_order_line(parcel_b.get_id(), line.get_id(), 1))

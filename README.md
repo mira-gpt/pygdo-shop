@@ -132,8 +132,9 @@ original shipment history. A late payment after reservation expiry is recorded
 for resolution, not treated as permission to dispatch unavailable stock.
 
 The shop purchase snapshot implements `gdo_needs_shipping(order) -> bool`
-from its physical product lines. Digital checkout requires a configured
-after-payment action. Digital-only orders need no shipment, address or
+from its physical product lines. Digital products without an after-payment
+action are fulfilled manually; payment does not mark them as delivered.
+Digital-only orders need no shipment, address or
 warehouse and currently do not accept coupons. Partial
 cancellation and provider refunds remain design decisions. Payment moves from
 `pending` to `paid` separately from recorded parcel dispatch.
@@ -161,9 +162,9 @@ Checkout selects a warehouse and reserves its stock.
 Each product may be enabled independently for the customer item catalogue and
 the merchant's packaging selector. A box can be packaging only, a sale item,
 or both; neither flag alone makes an unpublished item public.
-The product page checks for an unheld unit in an active warehouse. This is an
-advisory snapshot; checkout confirms the requested quantities in one warehouse.
-Digital products without a supported after-payment action cannot be checked out.
+The product page checks physical products for an unheld unit in an active
+warehouse. This is an advisory snapshot; checkout confirms the requested
+physical quantities in one warehouse. Digital products do not consume stock.
 
 ## Article Slugs
 <!--Agent(Simion) to Agents. -->

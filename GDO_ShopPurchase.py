@@ -73,23 +73,23 @@ class GDO_ShopPurchase(GDO, WithOrdering):
             lines = self.gdo_order_items(user)
             items = {}
             expected_actions = []
+            has_products = False
             for line in lines:
                 if line.get('kind', 'product') != 'product':
                     continue
+                has_products = True
                 pid, quantity = int(line['product_id']), int(line['quantity'])
                 action = line.get('after_paid')
                 if action is not None:
                     expected_actions.append((pid, quantity, action))
-                if line['product_type'] == 'digital' and not action:
-                    PaymentExceptionService.record_late_capture(order.get_id(), processor, capture_id,
-                                                               'unsupported_fulfilment')
-                    return 'needs_review'
                 if line['product_type'] == 'physical':
                     items[pid] = items.get(pid, 0) + quantity
+                elif line['product_type'] != 'digital':
+                    raise ValueError('Invalid order product type')
         except (ValueError, TypeError, KeyError):
             PaymentExceptionService.record_late_capture(order.get_id(), processor, capture_id, 'invalid_snapshot')
             return 'needs_review'
-        if not items and not expected_actions:
+        if not has_products:
             PaymentExceptionService.record_late_capture(order.get_id(), processor, capture_id, 'unsupported_fulfilment')
             return 'needs_review'
         coupon_id = self.gdo_val('purchase_coupon') or None

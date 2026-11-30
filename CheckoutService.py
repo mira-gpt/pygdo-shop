@@ -67,7 +67,7 @@ class CheckoutService:
         """Recalculate and atomically create an order and stock holds.
 
         Request keys are owner-scoped; a retry returns the original order.
-        Digital lines require an explicit after-payment action.
+        Only physical lines require stock holds.
         """
         owner_id = int(user.get_id())
         warehouse_id = int(warehouse_id) if warehouse_id is not None else None
@@ -105,8 +105,6 @@ class CheckoutService:
             for line in quote['lines']:
                 if line['kind'] != 'product':
                     continue
-                if line['product_type'] == 'digital' and not line.get('after_paid'):
-                    raise ValueError('Digital product has no supported fulfillment action')
                 if line['product_type'] == 'physical':
                     product_id = int(line['product_id'])
                     items[product_id] = items.get(product_id, 0) + int(line['quantity'])
