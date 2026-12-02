@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+<title>Fünf Kartons und eine Maus – Faltkarton</title>
+<rect width="640" height="640" fill="#262b37"/>
+<ellipse cx="321" cy="507" rx="208" ry="25" fill="#181c25"/>
+<path d="M122 154 352 96 506 145 277 209Z" fill="#ffea91"/>
+<path d="M277 209 506 145 506 453 277 522Z" fill="#d8951b"/>
+<path d="M122 154 277 209 277 522 122 465Z" fill="#c57816"/>
+<g transform="matrix(1 -.285 0 1 277 209)">
+<rect width="230" height="312" rx="2" fill="#ffda38"/>
+<g fill="#29232b" font-family="DejaVu Sans,sans-serif" text-anchor="middle" font-weight="bold">
+<text x="115" y="58" font-size="26">FÜNF KARTONS</text>
+<text x="115" y="88" font-size="19">UND EINE MAUS</text>
+<circle cx="78" cy="142" r="8"/><circle cx="151" cy="142" r="8"/>
+<path d="M70 168 163 181 110 210Z" fill="#ef7723"/>
+<text x="115" y="277" font-size="14">QUAKWORK YELLOW</text></g></g>
+<text transform="matrix(1 .35 0 1 140 272)" fill="#38251a" font-family="DejaVu Sans,sans-serif" font-weight="bold" font-size="24">1 SPIEL</text>
+<text x="320" y="584" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="20" letter-spacing="3" fill="#ffea91">5 FALTBOGEN · A4</text>
+</svg>
