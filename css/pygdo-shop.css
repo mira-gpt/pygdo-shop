@@ -17,6 +17,31 @@
 .shop-image-zoom::backdrop { background: rgba(0, 0, 0, .8); }
 .shop-image-zoom img { display: block; max-width: 90vw; max-height: 90vh; object-fit: contain; }
 .shop-image-close { position: absolute; top: .5rem; right: .5rem; font-size: 2rem; cursor: pointer; }
+
+.shop-cart { max-width: 62rem; margin-block: .5rem 2rem; }
+.shop-cart h1 { margin: 0 0 1.15rem; font-size: 1.75rem; }
+.shop-cart-table { overflow-x: auto; border: 1px solid #cbd5e1; border-radius: .55rem; }
+.shop-cart table { width: 100%; border-collapse: collapse; }
+.shop-cart th, .shop-cart td {
+    padding: .8rem 1rem;
+    border-bottom: 1px solid #dce4ee;
+    text-align: right;
+}
+.shop-cart thead { background: #edf2f8; color: #233750; }
+.shop-cart th:first-child { text-align: left; overflow-wrap: anywhere; }
+.shop-cart td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shop-cart tbody tr:last-child > * { border-bottom: 0; }
+.shop-cart-summary { margin-top: 1rem; text-align: right; }
+.shop-cart-summary strong { font-size: 1.15rem; }
+.shop-cart-summary span { margin-inline-start: .45rem; white-space: nowrap; }
+.shop-cart-summary p { margin: .35rem 0 0; font-size: .9rem; }
+.shop-cart-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+.shop-cart-actions a { padding: .55rem .85rem; border: 1px solid currentColor; border-radius: .35rem; }
+.shop-cart-actions .shop-cart-primary { background: #1665a6; border-color: #1665a6; color: #fff; }
+@media (max-width: 600px) {
+    .shop-cart th, .shop-cart td { padding: .6rem .5rem; }
+}
+
 [data-shop-manage] > .gdt-menu {
     flex-wrap: wrap;
     gap: .5rem;

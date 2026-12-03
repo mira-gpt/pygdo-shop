@@ -6,6 +6,7 @@ from gdotest.TestUtil import GDOTestCase
 from gdo.shop.CartService import CartService
 from gdo.shop.method.add import add
 from gdo.shop.method.cart import cart
+from gdo.shop.method.cart_pdf import cart_pdf
 from gdo.shop.method.remove import remove
 from gdo.shop.method.search import search
 from gdo.base.Application import Application
@@ -117,7 +118,7 @@ class CartTest(GDOTestCase):
         self.assertTrue(quantity.validate(quantity.get_val()))
 
     def test_cart_methods_are_private_and_authenticated(self):
-        for cls in (add, cart, remove):
+        for cls in (add, cart, cart_pdf, remove):
             self.assertTrue(cls.gdo_needs_authentication(None))
             self.assertFalse(cls.gdo_in_channels(None))
 

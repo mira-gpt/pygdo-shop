@@ -68,7 +68,8 @@ and sort still use the source title. Core's shared `GDO_I18n` table stores trans
 - `shop.products [search]` — browse products; optionally search names and slugs.
 - `shop.search` — open the product search form.
 - `shop.product <slug>` — view a product, its price and availability.
-- `shop.cart` — view my cart and its total.
+- `shop.cart` — view my cart as a table, with a subtotal before tax, shipping and discounts.
+- `shop.cart_pdf` — authenticated HTTP-only download of the same summary. Install [pygdo-pdf](https://github.com/mira-gpt/pygdo-pdf) and its WeasyPrint requirements in the web environment. Does not create an order, quote or invoice.
 - `shop.add <product> [quantity]` — adjust quantity; positive adds, negative subtracts. Zero-quantity lines stay in the cart but are excluded from checkout; a result below zero is rejected.
 - `shop.remove <product>` — remove an item from my cart.
 - `shop.checkout` — review the order and choose a payment method.
