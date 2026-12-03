@@ -4,6 +4,7 @@ import re
 from datetime import timedelta
 
 from gdo.base.Application import Application
+from gdo.billing.InvoiceService import InvoiceService
 from gdo.payment.GDO_Order import GDO_Order
 from gdo.shop.GDO_ShopCart import GDO_ShopCart
 from gdo.shop.GDO_ShopCheckout import GDO_ShopCheckout
@@ -48,6 +49,8 @@ class CheckoutService:
                    'billing_country': billing, 'shipping_country': shipping,
                    'customer_type': customer_type, 'tax_date': now.date().isoformat(),
                    'verified_tax_id': False, 'shipping_address': address.strip() if physical else None}
+        context['billing_name'] = details.get('billing_name')
+        context['billing_address'] = details.get('billing_address')
         charges = []
         if physical:
             for code in ('shipping', 'packaging'):
@@ -101,6 +104,7 @@ class CheckoutService:
             quote = CheckoutService.calculate(cart, user, details, now, lock=True)
             if not hmac.compare_digest(QuoteService.fingerprint(quote, warehouse_id), fingerprint):
                 raise ValueError('The quote changed; review it again')
+            invoice = CheckoutService.invoice_snapshot(quote)
             items = {}
             for line in quote['lines']:
                 if line['kind'] != 'product':
@@ -146,8 +150,22 @@ class CheckoutService:
                                            quote['coupon']['id'] if quote['coupon'] else None)
             GDO_ShopCheckout.blank({'checkout_owner': str(owner_id), 'checkout_key': request_key,
                                     'checkout_fingerprint': fingerprint, 'checkout_order': str(order.get_id())}).insert()
+            InvoiceService.issue(owner_id, f'shop:{order.get_id()}', invoice)
             db.commit()
             return order
         except BaseException:
             db.rollback()
             raise
+
+    @staticmethod
+    def invoice_snapshot(quote):
+        context = quote['tax_context']
+        recipient = InvoiceService.identity(context['billing_name'], context['billing_address'])
+        return {
+            'issuer': {**InvoiceService.issuer(), 'registration': context['seller_registration'],
+                       'country': context['seller_country']},
+            'recipient': {**recipient, 'country': context['billing_country']},
+            'lines': [{key: line[key] for key in ('name', 'quantity', 'unit_price', 'discount', 'tax', 'total')}
+                      for line in quote['lines']],
+            **{key: quote[key] for key in ('currency', 'subtotal', 'discount', 'tax', 'total')},
+        }

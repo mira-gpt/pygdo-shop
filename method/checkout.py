@@ -36,7 +36,9 @@ class checkout(MethodForm):
     def gdo_create_form(self, form):
         if Application.IS_HTTP:
             form.add_field(GDT_CSRF())
-        form.add_fields(GDT_String('billing_country').maxlen(2).ascii().not_null(),
+        form.add_fields(GDT_String('billing_name').maxlen(160).not_null(),
+                        GDT_Text('billing_address').maxlen(2000).not_null(),
+                        GDT_String('billing_country').maxlen(2).ascii().not_null(),
                         GDT_String('shipping_country').maxlen(2).ascii(),
                         GDT_Enum('customer_type').choices({'private': 'private', 'company': 'company'})
                         .initial('private').not_null(),
@@ -49,7 +51,9 @@ class checkout(MethodForm):
         form.actions().add_field(GDT_Submit('accept').text('shop_checkout_accept').calling(self.accept))
 
     def _details(self):
-        return {'billing_country': self.param_val('billing_country'),
+        return {'billing_name': self.param_val('billing_name'),
+                'billing_address': self.param_val('billing_address'),
+                'billing_country': self.param_val('billing_country'),
                 'shipping_country': self.param_val('shipping_country'),
                 'customer_type': self.param_val('customer_type'),
                 'shipping_address': self.param_val('shipping_address'),
@@ -67,6 +71,8 @@ class checkout(MethodForm):
                 if warehouse_id is None:
                     raise ValueError('A warehouse is required for physical products')
                 lines.append(f"Deliver to: {context['shipping_address']} ({context['shipping_country']})")
+            if context.get('billing_name') and context.get('billing_address'):
+                lines.append(f"Bill to: {context['billing_name']}, {context['billing_address']}")
             lines.append(f"Billing country: {context['billing_country']}; customer type: {context['customer_type']}")
             if context.get('shipping_address'):
                 lines.append('Preview only. Accepting reserves stock before payment.')
@@ -84,7 +90,7 @@ class checkout(MethodForm):
                                            datetime.now(timezone.utc))
         except (ValueError, TypeError):
             return self.err('shop_checkout_unavailable')
-        return GDT_Redirect().href(href('payment', 'choose', '&order=' + order.gdo_val('order_token')))
+        return GDT_Redirect().href(href('shop', 'order', positional=(order.get_id(),)))
 
     def render_page(self):
         form = self.get_form()

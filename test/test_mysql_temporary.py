@@ -10,6 +10,8 @@ from unittest.mock import patch
 from gdotest.TestUtil import GDOTestCase
 from gdo.base.Application import Application
 from gdo.base.GDO_GDOTable import GDO_GDOTable
+from gdo.billing.GDO_Invoice import GDO_Invoice
+from gdo.billing.InvoiceService import InvoiceService
 from gdo.language.GDO_I18n import GDO_I18n
 from gdo.shop.CartService import CartService
 from gdo.shop.GDO_ShopCartItem import GDO_ShopCartItem
@@ -44,6 +46,7 @@ from gdo.shop.ReturnService import ReturnService
 from gdo.shop.CheckoutService import CheckoutService
 from gdo.shop.QuoteService import QuoteService
 from gdo.shop.method.orders import orders as ShopOrders
+from gdo.shop.method.order import order as ShopOrder
 from gdo.shop.method.products import products as ShopProducts
 from gdo.shop.method.product import product as ShopProduct
 from gdo.shop.method.coupon_show import coupon_show
@@ -107,7 +110,7 @@ class TemporaryMySQLTest(GDOTestCase):
             db, GDO_ShopProduct, GDO_ShopCart, GDO_ShopCartItem, GDO_ShopSlug, GDO_Order, GDO_ShopWarehouse,
             GDO_ShopStock, GDO_ShopReservation, GDO_ShopCoupon, GDO_ShopCouponUse, GDO_ShopCouponEffect,
             GDO_ShopCouponItem, GDO_ShopPaymentException, GDO_ShopPackageCapacity, GDO_ShopOrderItem,
-            GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopCheckout, GDO_ShopReturn, GDO_TaxRule,
+            GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopCheckout, GDO_ShopReturn, GDO_TaxRule, GDO_Invoice,
         )
         self.enterContext(patch.object(GDO_ShopProduct, 'translation_table_id', return_value=None))
         staff = MagicMock()
@@ -389,7 +392,8 @@ class TemporaryMySQLTest(GDOTestCase):
         StockService.set_on_hand(warehouse.get_id(), product.get_id(), 2, after_expiry + timedelta(hours=1))
         CartService.change(12345, 'mug', 2)
         payer.get_lang_iso.return_value = 'en'
-        details = {'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
+        details = {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
+                   'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
                    'shipping_address': 'Test address'}
         config_values = {'shop_seller_registration': 'DE123', 'shop_shipping_amount': '4',
                          'shop_packaging_amount': '1', 'shop_shipping_tax_category': 'standard',
@@ -400,6 +404,7 @@ class TemporaryMySQLTest(GDOTestCase):
                             'product_category': 'standard'}]
         checkout_now = after_expiry + timedelta(hours=1)
         with patch('gdo.shop.CheckoutService.module_shop.instance', return_value=config), \
+                patch.object(InvoiceService, 'issuer', return_value={'name': 'Test Seller', 'address': 'Seller address'}), \
                 patch('gdo.shop.CheckoutService.TaxApi.stored_rules', return_value=fictional_rules):
             cart = GDO_ShopCart.blank({'cart_owner': '12345'})
             preview = CheckoutService.calculate(cart, payer, details, checkout_now)
@@ -416,6 +421,14 @@ class TemporaryMySQLTest(GDOTestCase):
                 CheckoutService.accept(payer, warehouse.get_id(), details, fingerprint,
                                        'checkout-stale-01', checkout_now)
             current_product.save_val('product_price', '10')
+            before_holds = int(GDO_ShopReservation.table().select('COUNT(*)').nocache().exec().fetch_val())
+            with patch.object(InvoiceService, 'issue', side_effect=ValueError('Fixture invoice failure')):
+                with self.assertRaisesRegex(ValueError, 'Fixture invoice failure'):
+                    CheckoutService.accept(payer, warehouse.get_id(), details, fingerprint,
+                                           'checkout-invoice-failure', checkout_now)
+            self.assertEqual(before_customer_change, int(GDO_Order.table().select('COUNT(*)').nocache().exec().fetch_val()))
+            self.assertEqual(before_holds, int(GDO_ShopReservation.table().select('COUNT(*)').nocache().exec().fetch_val()))
+            self.assertEqual(0, int(GDO_Invoice.table().select('COUNT(*)').nocache().exec().fetch_val()))
             # Exercise the actual form actions and CSRF validation against the
             # same temporary tables, without a live HTTP server or provider.
             form_values = dict(details, warehouse=str(warehouse.get_id()),
@@ -450,10 +463,19 @@ class TemporaryMySQLTest(GDOTestCase):
                                                      if field.has_error()])
             placed = (GDO_Order.table().select().where('order_user=12345')
                       .order('order_id DESC').first().nocache().exec().fetch_object())
-            self.assertIn(placed.gdo_val('order_token'), redirect.get_href())
+            self.assertIn(f'/shop.order.{placed.get_id()}.html', redirect.get_href())
             again = CheckoutService.accept(payer, warehouse.get_id(), details, fingerprint,
                                            'checkout-request-1', checkout_now)
             self.assertEqual(placed.get_id(), again.get_id())
+            source = f'shop:{placed.get_id()}'
+            invoice = InvoiceService.find(12345, source)
+            self.assertEqual(1, int(GDO_Invoice.table().select('COUNT(*)').nocache().exec().fetch_val()))
+            self.assertIsNone(InvoiceService.find(54321, source))
+            invoice_snapshot = invoice.gdo_value('invoice_snapshot')
+            self.assertEqual('Test Buyer', invoice_snapshot['recipient']['name'])
+            self.assertEqual('Invoice address', invoice_snapshot['recipient']['address'])
+            self.assertEqual('30.00', invoice_snapshot['total'])
+            self.assertEqual(3, len(invoice_snapshot['lines']))
             self.assertEqual(Decimal('30.00'), Decimal(placed.gdo_val('order_price')))
             enabled_module = MagicMock()
             enabled_module.gdo_classes.return_value = [GDO_ShopPurchase]
@@ -461,6 +483,14 @@ class TemporaryMySQLTest(GDOTestCase):
             loader.enabled.return_value = [enabled_module]
             with patch('gdo.payment.GDO_Order.ModuleLoader.instance', return_value=loader):
                 restored = placed.get_item()
+                confirmation = ShopOrder().input('id', placed.get_id())
+                confirmation._env_user = payer
+                with patch.object(Application, 'IS_HTTP', True), patch.object(Application, 'header'), \
+                        patch.object(GDO_ShopPurchase, 'gdo_payment_available', return_value=True):
+                    page = confirmation.gdo_execute()
+                self.assertEqual(3, len(page.get_fields()))
+                self.assertIn(f'/billing.invoice.{invoice.get_id()}.html', page.get_fields()[1].get_href())
+                self.assertIn(placed.gdo_val('order_token'), page.get_fields()[2].get_href())
             self.assertIsInstance(restored, GDO_ShopPurchase)
             card = restored.gdo_payment_description(payer, placed)
             self.assertIn('Stock reserved until:', card)
@@ -637,7 +667,8 @@ class TemporaryMySQLTest(GDOTestCase):
             digital_user.get_id.return_value = '54321'
             digital_user.get_lang_iso.return_value = 'en'
             digital_cart = GDO_ShopCart.blank({'cart_owner': '54321'})
-            digital_details = {'billing_country': 'DE', 'customer_type': 'private'}
+            digital_details = {'billing_name': 'Digital Buyer', 'billing_address': 'Invoice address',
+                               'billing_country': 'DE', 'customer_type': 'private'}
             digital_quote = CheckoutService.calculate(digital_cart, digital_user, digital_details, checkout_now)
             digital_fp = QuoteService.fingerprint(digital_quote, None)
             digital_order = CheckoutService.accept(digital_user, None, digital_details, digital_fp,

@@ -1,6 +1,7 @@
 from gdotest.TestUtil import GDOTestCase
 from gdo.base.Application import Application
 from gdo.base.Cache import Cache
+from gdo.base.ModuleLoader import ModuleLoader
 from gdo.base.Render import Mode
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
 from gdo.shop.GDO_ShopPackage import GDO_ShopPackage
@@ -55,6 +56,14 @@ class ShopModelTest(GDOTestCase):
         self.assertEqual(19, len(classes))
         for cls in classes:
             self.assertTrue(cls.table().gdo_columns())
+
+    def test_shop_depends_on_standalone_billing(self):
+        loader = ModuleLoader()
+        shop = loader.gdo_import('shop')
+        self.assertIn('billing', shop.gdo_dependencies())
+        billing = loader.gdo_import('billing')
+        self.assertEqual('billing', billing.get_name)
+        self.assertNotIn('shop', billing.gdo_dependencies())
 
     def test_sidebar_exposes_catalogue_and_gates_customer_and_staff_links(self):
         for authenticated, staff, expected_right in [(False, False, 0), (True, False, 2), (True, True, 3)]:

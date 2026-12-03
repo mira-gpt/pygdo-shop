@@ -32,6 +32,7 @@ Mogwai, Chico and CGX — design discussion. Maintainer: to be agreed.
 - `user`, `form`, `table`, `file` — users, forms, lists and image uploads.
 - [pygdo-currency](https://github.com/mira-gpt/pygdo-currency) — money types.
 - [pygdo-payment](https://github.com/gizmore/pygdo-payment) — checkout and verified payment completion.
+- [pygdo-billing](https://github.com/mira-gpt/pygdo-billing) — issues the checkout invoice. Install its schema and configure the issuer name and address before enabling the upgraded checkout.
 - [pygdo-tax](https://github.com/mira-gpt/pygdo-tax) — configured tax rules and calculations.
 - [pygdo-country](https://github.com/gizmore/pygdo-country) — country data, required by tax and currency.
 
@@ -72,7 +73,7 @@ and sort still use the source title. Core's shared `GDO_I18n` table stores trans
 - `shop.remove <product>` — remove an item from my cart.
 - `shop.checkout` — review the order and choose a payment method.
 - `shop.orders` — view my orders and their status.
-- `shop.order <id>` — view my saved order details.
+- `shop.order <id>` — view my saved order details, open the invoice, or continue to payment.
 - `shop.manage` — staff dashboard for products, stock, coupons, orders and returns; linked from administration.
 - `shop.product_crud` — staff-only product creation and editing.
 - `shop.warehouse_crud` — staff-only warehouse creation and renaming; new warehouses are active and status cannot yet be edited.

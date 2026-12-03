@@ -55,21 +55,21 @@ class CheckoutFormTest(GDOTestCase):
         self.assertIn('Deliver to: Example 1 (DE)', method._quote_summary)
         self.assertIn('cart stays unchanged', method._quote_summary)
 
-    def test_accept_delegates_and_redirects_to_payment(self):
+    def test_accept_delegates_and_redirects_to_order_confirmation(self):
         method = checkout()
         method._env_user = MagicMock()
         method.param_val = MagicMock(side_effect=lambda name: {'warehouse': '3', 'fingerprint': 'f' * 64,
                                                                 'request_key': 'request-123456789'}[name])
         method._details = MagicMock(return_value={'billing_country': 'DE'})
         order = MagicMock()
-        order.gdo_val.return_value = 'token'
+        order.get_id.return_value = '21'
         with patch('gdo.shop.method.checkout.CheckoutService.accept', return_value=order) as accept, \
-                patch('gdo.shop.method.checkout.href', return_value='/payment') as make_href, \
+                patch('gdo.shop.method.checkout.href', return_value='/shop.order.21.html') as make_href, \
                 patch('gdo.shop.method.checkout.GDT_Redirect') as redirect:
             method.accept()
         self.assertEqual(3, accept.call_args.args[1])
-        make_href.assert_called_once_with('payment', 'choose', '&order=token')
-        redirect.return_value.href.assert_called_once_with('/payment')
+        make_href.assert_called_once_with('shop', 'order', positional=('21',))
+        redirect.return_value.href.assert_called_once_with('/shop.order.21.html')
 
     def test_review_escapes_delivery_address_and_product_text(self):
         method = checkout()
@@ -83,7 +83,8 @@ class CheckoutFormTest(GDOTestCase):
     def test_http_accept_preserves_hidden_quote_and_request_key(self):
         method = checkout()
         method._env_user = MagicMock()
-        submitted = {'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
+        submitted = {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
+                     'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
                      'shipping_address': 'Example 1', 'coupon': '', 'warehouse': '3',
                      'fingerprint': 'f' * 64, 'request_key': 'request-123456789', 'accept': '1'}
         for name, value in submitted.items():
@@ -107,7 +108,8 @@ class CheckoutFormTest(GDOTestCase):
         user.is_authenticated.return_value = True
         method._env_user = user
         method.err = MagicMock()
-        for name, value in {'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
+        for name, value in {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
+                            'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
                             'shipping_address': 'Example 1', 'warehouse': '3', 'fingerprint': 'f' * 64,
                             'request_key': 'request-123456789', 'accept': '1', 'csrf': 'bad'}.items():
             method.input(name, value)
@@ -130,7 +132,8 @@ class CheckoutFormTest(GDOTestCase):
         user.is_authenticated.return_value = True
         method._env_user = user
         method.err = MagicMock()
-        for name, value in {'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
+        for name, value in {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
+                            'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
                             'shipping_address': 'Example 1', 'warehouse': '3', 'fingerprint': 'f' * 64,
                             'request_key': 'request-123456789', 'accept': '1', 'csrf': 'valid'}.items():
             method.input(name, value)

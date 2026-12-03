@@ -26,3 +26,6 @@ shop_digital_available = "Digitales Produkt; die Bereitstellung erfolgt nach der
 shop_digital_checkout = "Digitale Lieferung nach der Zahlung"
 prod_after_paid = "Nach Zahlung (JSON)"
 err_shop_after_payment = "Bitte eine gültige, unterstützte Aktion nach Zahlung eingeben."
+shop_continue_payment = "Weiter zur Zahlung"
+billing_name = "Name für die Rechnung"
+billing_address = "Rechnungsanschrift"

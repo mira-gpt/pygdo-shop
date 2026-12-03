@@ -13,6 +13,8 @@ from unittest.mock import MagicMock, patch
 from gdotest.TestUtil import GDOTestCase
 from gdo.base.Application import Application
 from gdo.base.Cache import Cache
+from gdo.billing.GDO_Invoice import GDO_Invoice
+from gdo.billing.InvoiceService import InvoiceService
 from gdo.payment.GDO_Order import GDO_Order
 from gdo.shop.GDO_ShopReservation import GDO_ShopReservation
 from gdo.shop.GDO_ShopStock import GDO_ShopStock
@@ -37,7 +39,7 @@ from gdo.shop.ReturnService import ReturnService
 
 MODELS = (GDO_Order, GDO_ShopWarehouse, GDO_ShopStock, GDO_ShopReservation,
           GDO_ShopCoupon, GDO_ShopCouponUse, GDO_ShopCart, GDO_ShopCheckout, GDO_ShopOrderItem,
-          GDO_ShopProduct, GDO_ShopCartItem, GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopReturn)
+          GDO_ShopProduct, GDO_ShopCartItem, GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopReturn, GDO_Invoice)
 
 
 def _refund_in_process(return_id, staff_id, names, barrier, outcomes):
@@ -92,10 +94,13 @@ def _same_checkout_in_process(warehouse_id, names, barrier, outcomes):
                 'shop_shipping_amount': '0', 'shop_packaging_amount': '0',
                 'shop_shipping_tax_category': 'standard', 'shop_packaging_tax_category': 'standard'}.__getitem__
             patches.enter_context(patch('gdo.shop.CheckoutService.module_shop.instance', return_value=config))
+            patches.enter_context(patch.object(InvoiceService, 'issuer',
+                                              return_value={'name': 'Fixture seller', 'address': 'Fixture address'}))
             patches.enter_context(patch('gdo.shop.CheckoutService.TaxApi.stored_rules', return_value=[
                 {'id': '1', 'rate': '20', 'effective_from': '2026-01-01', 'product_category': 'standard'}]))
             now = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc)
-            details = {'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
+            details = {'billing_name': 'Fixture buyer', 'billing_address': 'Invoice address',
+                       'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
                        'shipping_address': 'Fixture address'}
             cart = GDO_ShopCart.blank({'cart_owner': '101'})
             quote = CheckoutService.calculate(cart, user, details, now)
@@ -162,7 +167,7 @@ class MySQLConcurrencyTest(GDOTestCase):
         prefix = 'shoptest_' + uuid.uuid4().hex[:16]
         models = MODELS
         names = [prefix + '_' + str(i) for i in range(len(models))]
-        self.assertTrue(all(re.fullmatch(r'shoptest_[0-9a-f]{16}_(?:[0-9]|1[0-3])', name) for name in names))
+        self.assertTrue(all(re.fullmatch(r'shoptest_[0-9a-f]{16}_(?:[0-9]|1[0-4])', name) for name in names))
         created = []
         workers = []
         try:
@@ -265,6 +270,7 @@ class MySQLConcurrencyTest(GDOTestCase):
                     self.assertEqual(results[0], results[1])
                     self.assertEqual(1, int(GDO_Order.table().select('COUNT(*)').nocache().exec().fetch_val()))
                     self.assertEqual(1, int(GDO_ShopCheckout.table().select('COUNT(*)').nocache().exec().fetch_val()))
+                    self.assertEqual(1, int(GDO_Invoice.table().select('COUNT(*)').nocache().exec().fetch_val()))
                     self.assertEqual(1, int(GDO_ShopOrderItem.table().select('COUNT(*)').nocache().exec().fetch_val()))
                     saved_order = GDO_Order.table().select().first().nocache().exec().fetch_object()
                     self.assertEqual(Decimal('1.20'), Decimal(saved_order.gdo_val('order_price')))
