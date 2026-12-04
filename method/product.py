@@ -1,10 +1,11 @@
 from gdo.base.Method import Method
 from gdo.base.Application import Application
+from gdo.base.Trans import sitename
 from gdo.base.Util import html
 from gdo.base.util.href import href
 from gdo.core.GDT_String import GDT_String
 from gdo.net.GDT_Redirect import GDT_Redirect
-from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
+from gdo.shop.GDO_ShopProduct import GDO_ShopProduct, display_price
 from gdo.shop.GDO_ShopSlug import GDO_ShopSlug
 from gdo.message.GDT_HTML import GDT_HTML
 from datetime import datetime, timezone
@@ -12,15 +13,32 @@ from gdo.shop.StockService import StockService
 
 
 class product(Method):
+    DESCRIPTION_LIMIT = 192
+
     def gdo_render_title(self) -> str:
         name = getattr(self, '_product_title', None)
-        return f'{html(name)} - Shop' if name else super().gdo_render_title()
+        return html(name) if name else super().gdo_render_title()
+
+    def gdo_render_descr(self) -> str:
+        description = getattr(self, '_product_meta_description', None)
+        return html(description) if description else super().gdo_render_descr()
+
+    @classmethod
+    def description_excerpt(cls, text: str | None) -> str:
+        text = ' '.join((text or '').split())
+        if len(text) <= cls.DESCRIPTION_LIMIT:
+            return text
+        prefix = text[:cls.DESCRIPTION_LIMIT - 1]
+        if text[len(prefix)] != ' ' and not prefix.endswith(' '):
+            prefix = prefix.rpartition(' ')[0] or prefix
+        return prefix.rstrip() + '…'
 
     def gdo_parameters(self):
         return [GDT_String('slug').maxlen(120).not_null().positional()]
 
     def gdo_execute(self):
         self._product_title = None
+        self._product_meta_description = None
         table = GDO_ShopProduct.table()
         slug = table.quote(self.param_val('slug'))
         item = (table.select().where(f'product_slug={slug} AND product_published=1 '
@@ -40,6 +58,8 @@ class product(Method):
             self.msg('shop_slug_current', (item.gdo_val('product_slug'),))
         translations = item.translations()
         self._product_title = translations.get('product_name', item.gdo_val('product_name'))
+        description = translations.get('product_description', item.gdo_val('product_description'))
+        long_text = translations.get('product_long_description', item.gdo_val('product_long_description'))
         digital = item.gdo_val('product_needs_shipping') == '0'
         available = digital or StockService.has_available(item.get_id(), datetime.now(timezone.utc))
         digital_status = ('shop_digital_checkout' if digital and item.gdo_val('prod_after_paid')
@@ -47,11 +67,12 @@ class product(Method):
         availability = self.t(digital_status if digital else
                               ('shop_available' if available else 'shop_unavailable'), ())
         if not Application.IS_HTTP:
-            description = translations.get('product_description', item.gdo_val('product_description'))
-            long_text = translations.get('product_long_description', item.gdo_val('product_long_description'))
             description = '\n\n'.join(filter(None, (description, long_text)))
             return self.reply('shop_product_detail', (self._product_title,
                               description, item.gdo_val('product_price'), availability))
+        excerpt = self.description_excerpt(long_text) or self.description_excerpt(description)
+        price = f"{display_price(item.gdo_val('product_price'))} EUR"
+        self._product_meta_description = ' - '.join(filter(None, (price, f'{sitename()} Shop', excerpt)))
         add_url = href('shop', 'add', positional=(item.gdo_val('product_slug'),)) if available else None
         card = item.render_card(detailed=True, availability=availability, add_url=add_url,
                                 add_label=self.t('shop_add_to_cart', ()) if available else '',

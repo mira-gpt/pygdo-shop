@@ -20,7 +20,14 @@ class ProductCardsTest(GDOTestCase):
     def test_product_page_title_escapes_product_name(self):
         method = product()
         method._product_title = 'Duck & <Friends>'
-        self.assertEqual('Duck &amp; &lt;Friends&gt; - Shop', method.gdo_render_title())
+        self.assertEqual('Duck &amp; &lt;Friends&gt;', method.gdo_render_title())
+
+    def test_description_excerpt_collapses_whitespace_and_keeps_a_hard_limit(self):
+        self.assertEqual('Short description', product.description_excerpt('  Short\n description  '))
+        self.assertEqual('a' * 191 + '…', product.description_excerpt('a' * 220))
+        excerpt = product.description_excerpt('word ' * 60)
+        self.assertLessEqual(len(excerpt), 192)
+        self.assertTrue(excerpt.endswith('word…'))
 
     def test_digital_product_available_without_stock(self):
         method = product()
@@ -28,17 +35,24 @@ class ProductCardsTest(GDOTestCase):
         method.t = MagicMock(side_effect=lambda key, args: key)
         item = MagicMock()
         item.gdo_val.side_effect = {'product_name': 'Digital', 'product_needs_shipping': '0',
+                                    'product_price': '3.4900', 'product_long_description': 'Original',
                                     'product_slug': 'digital'}.get
+        item.translations.return_value = {'product_name': 'Digital & Friends',
+                                          'product_long_description': 'Lang\n "text" & mehr'}
         item.render_card.return_value = 'card'
         with patch.object(Application, 'IS_HTTP', True), \
              patch('gdo.shop.method.product.GDO_ShopProduct.table') as table, \
              patch('gdo.shop.method.product.StockService.has_available') as stock, \
+             patch('gdo.shop.method.product.sitename', return_value='GDO <Test>'), \
              patch('gdo.shop.method.product.href', return_value='/shop'):
             table.return_value.select.return_value.where.return_value.first.return_value.nocache.return_value.exec.return_value.fetch_object.return_value = item
             method.gdo_execute()
         stock.assert_not_called()
         self.assertEqual('shop_digital_available', item.render_card.call_args.kwargs['availability'])
         self.assertEqual('/shop', item.render_card.call_args.kwargs['add_url'])
+        self.assertEqual('Digital &amp; Friends', method.gdo_render_title())
+        self.assertEqual('3.49 EUR - GDO &lt;Test&gt; Shop - Lang &quot;text&quot; &amp; mehr',
+                         method.gdo_render_descr())
 
     def test_catalogue_uses_separate_escaped_cards(self):
         method = products()
