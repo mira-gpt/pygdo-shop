@@ -45,6 +45,10 @@ class CheckoutService:
             line['after_paid'] = GDT_AfterPayment.prepare(line.get('after_paid'), line['quantity'])
         if physical and (not shipping or not isinstance(address, str) or not address.strip() or len(address) > 2000):
             raise ValueError('A shipping country and address are required')
+        if physical and (recipient := details.get('shipping_name')):
+            if not isinstance(recipient, str) or not recipient.strip() or len(recipient) > 160:
+                raise ValueError('Invalid shipping recipient')
+            address = f'{recipient.strip()}\n{address.strip()}'
         context = {'seller_country': 'DE', 'seller_registration': registration,
                    'billing_country': billing, 'shipping_country': shipping,
                    'customer_type': customer_type, 'tax_date': now.date().isoformat(),

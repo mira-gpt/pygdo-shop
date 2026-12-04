@@ -46,3 +46,6 @@ err_shop_after_payment = "Bitte eine gültige, unterstützte Aktion nach Zahlung
 shop_continue_payment = "Weiter zur Zahlung"
 billing_name = "Name für die Rechnung"
 billing_address = "Rechnungsanschrift"
+billing_address_id = "Gespeicherte Rechnungsadresse"
+shipping_address_id = "Gespeicherte Lieferadresse (nur bei Versand)"
+shop_checkout_address_book = "Gespeicherte Adressen verwalten"

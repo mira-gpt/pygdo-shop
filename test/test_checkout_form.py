@@ -13,11 +13,27 @@ class CheckoutFormTest(GDOTestCase):
     def setUp(self):
         Cache.init()
         Application.mode(Mode.render_cli)
+        patcher = patch('gdo.address.GDT_AddressSelect.GDT_AddressSelect.gdo_choices',
+                        return_value={'11': 'Buyer', '12': 'Recipient'})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = patch('gdo.shop.method.checkout.GDO_Address.for_owner', side_effect=self.saved_address)
+        self.for_owner = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def saved_address(user, address_id):
+        postal = {'11': {'name': 'Test Buyer', 'address': 'Invoice address', 'country': 'DE'},
+                  '12': {'name': 'Recipient', 'address': 'Example 1', 'country': 'DE'}}.get(address_id)
+        if postal is not None:
+            address = MagicMock()
+            address.postal_snapshot.return_value = postal
+            return address
 
     def test_http_form_has_csrf_and_separate_actions(self):
         with patch.object(Application, 'IS_HTTP', True):
             form = GDT_Form()
-            checkout().gdo_create_form(form)
+            checkout().env_user(MagicMock()).gdo_create_form(form)
         self.assertIsNotNone(form.get_field('csrf'))
         self.assertIsNotNone(form.get_field('fingerprint'))
         self.assertIsNotNone(form.get_field('request_key'))
@@ -83,9 +99,8 @@ class CheckoutFormTest(GDOTestCase):
     def test_http_accept_preserves_hidden_quote_and_request_key(self):
         method = checkout()
         method._env_user = MagicMock()
-        submitted = {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
-                     'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
-                     'shipping_address': 'Example 1', 'coupon': '', 'warehouse': '3',
+        submitted = {'billing_address_id': '11', 'shipping_address_id': '12', 'customer_type': 'private',
+                     'coupon': '', 'warehouse': '3',
                      'fingerprint': 'f' * 64, 'request_key': 'request-123456789', 'accept': '1'}
         for name, value in submitted.items():
             method.input(name, value)
@@ -101,6 +116,18 @@ class CheckoutFormTest(GDOTestCase):
         self.assertEqual('f' * 64, accept.call_args.args[3])
         self.assertEqual('request-123456789', accept.call_args.args[4])
         self.assertEqual('Example 1', accept.call_args.args[2]['shipping_address'])
+        self.assertEqual('Recipient', accept.call_args.args[2]['shipping_name'])
+        self.assertEqual('Invoice address', accept.call_args.args[2]['billing_address'])
+        self.assertEqual(['11', '12'], [entry.args[1] for entry in self.for_owner.call_args_list])
+
+    def test_accept_stops_if_saved_address_is_not_owned(self):
+        method = checkout().env_user(MagicMock())
+        method.param_val = MagicMock(side_effect={'warehouse': None, 'billing_address_id': '99'}.__getitem__)
+        method.err = MagicMock()
+        with patch('gdo.shop.method.checkout.CheckoutService.accept') as accept:
+            method.accept()
+        accept.assert_not_called()
+        method.err.assert_called_once_with('shop_checkout_unavailable')
 
     def test_http_accept_rejects_invalid_csrf_before_reserving(self):
         method = checkout()
@@ -108,9 +135,8 @@ class CheckoutFormTest(GDOTestCase):
         user.is_authenticated.return_value = True
         method._env_user = user
         method.err = MagicMock()
-        for name, value in {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
-                            'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
-                            'shipping_address': 'Example 1', 'warehouse': '3', 'fingerprint': 'f' * 64,
+        for name, value in {'billing_address_id': '11', 'shipping_address_id': '12', 'customer_type': 'private',
+                            'warehouse': '3', 'fingerprint': 'f' * 64,
                             'request_key': 'request-123456789', 'accept': '1', 'csrf': 'bad'}.items():
             method.input(name, value)
         with patch.object(Application, 'IS_HTTP', True), \
@@ -132,9 +158,8 @@ class CheckoutFormTest(GDOTestCase):
         user.is_authenticated.return_value = True
         method._env_user = user
         method.err = MagicMock()
-        for name, value in {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
-                            'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
-                            'shipping_address': 'Example 1', 'warehouse': '3', 'fingerprint': 'f' * 64,
+        for name, value in {'billing_address_id': '11', 'shipping_address_id': '12', 'customer_type': 'private',
+                            'warehouse': '3', 'fingerprint': 'f' * 64,
                             'request_key': 'request-123456789', 'accept': '1', 'csrf': 'valid'}.items():
             method.input(name, value)
         order = MagicMock()

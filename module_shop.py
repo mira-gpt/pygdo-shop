@@ -42,7 +42,7 @@ class module_shop(GDO_Module):
         return 'products'
 
     def gdo_dependencies(self):
-        return ['user', 'form', 'table', 'currency', 'tax', 'payment', 'file', 'language', 'billing', 'pdf']
+        return ['user', 'form', 'table', 'currency', 'tax', 'payment', 'file', 'language', 'billing', 'pdf', 'address']
 
     def gdo_admin_links(self):
         from gdo.ui.GDT_Link import GDT_Link

@@ -8,6 +8,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from gdotest.TestUtil import GDOTestCase
+from gdo.address.GDO_Address import GDO_Address
 from gdo.base.Application import Application
 from gdo.base.GDO_GDOTable import GDO_GDOTable
 from gdo.billing.GDO_Invoice import GDO_Invoice
@@ -110,12 +111,13 @@ class TemporaryMySQLTest(GDOTestCase):
             db, GDO_ShopProduct, GDO_ShopCart, GDO_ShopCartItem, GDO_ShopSlug, GDO_Order, GDO_ShopWarehouse,
             GDO_ShopStock, GDO_ShopReservation, GDO_ShopCoupon, GDO_ShopCouponUse, GDO_ShopCouponEffect,
             GDO_ShopCouponItem, GDO_ShopPaymentException, GDO_ShopPackageCapacity, GDO_ShopOrderItem,
-            GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopCheckout, GDO_ShopReturn, GDO_TaxRule, GDO_Invoice,
+            GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopCheckout, GDO_ShopReturn, GDO_TaxRule, GDO_Invoice, GDO_Address,
         )
         self.enterContext(patch.object(GDO_ShopProduct, 'translation_table_id', return_value=None))
         staff = MagicMock()
         staff.is_authenticated.return_value = True
         staff.get_id.return_value = '101'
+        staff.get_effective_user.return_value = staff
         form_method = germany_create()
         form_method._env_user = staff
         form_method.reply = MagicMock()
@@ -146,7 +148,7 @@ class TemporaryMySQLTest(GDOTestCase):
                 patch.object(Application.STORAGE, 'environ', {'REQUEST_URI': '/shop.checkout.html'}, create=True), \
                 patch('gdo.shop.GDT_WarehouseSelect.GDT_WarehouseSelect.gdo_choices',
                       return_value={'3': 'Test warehouse'}):
-            checkout_html = checkout().get_form().render(Mode.render_html)
+            checkout_html = checkout().env_user(staff).get_form().render(Mode.render_html)
         self.assertIn('Test warehouse', checkout_html)
         self.assertIn('name="csrf"', checkout_html)
         self.assertIn('name="preview"', checkout_html)
@@ -261,6 +263,7 @@ class TemporaryMySQLTest(GDOTestCase):
                                                {'product_id': int(product.get_id()), 'product_type': 'physical', 'quantity': 1}]})})
         payer = MagicMock()
         payer.get_id.return_value = '12345'
+        payer.get_effective_user.return_value = payer
         with patch.object(GDO_Order, 'get_item', return_value=purchase), \
                 patch.object(GDO_Order, 'gdo_value', return_value=payer), \
                 patch('gdo.shop.GDO_ShopPurchase.datetime') as clock:
@@ -394,7 +397,11 @@ class TemporaryMySQLTest(GDOTestCase):
         payer.get_lang_iso.return_value = 'en'
         details = {'billing_name': 'Test Buyer', 'billing_address': 'Invoice address',
                    'billing_country': 'DE', 'shipping_country': 'DE', 'customer_type': 'private',
-                   'shipping_address': 'Test address'}
+                   'shipping_name': 'Test Recipient', 'shipping_address': 'Test address'}
+        billing_card = GDO_Address.blank({'address_owner': '12345', 'address_name': 'Test Buyer',
+                                          'address_text': 'Invoice address', 'address_country': 'DE'}).insert()
+        shipping_card = GDO_Address.blank({'address_owner': '12345', 'address_name': 'Test Recipient',
+                                           'address_text': 'Test address', 'address_country': 'DE'}).insert()
         config_values = {'shop_seller_registration': 'DE123', 'shop_shipping_amount': '4',
                          'shop_packaging_amount': '1', 'shop_shipping_tax_category': 'standard',
                          'shop_packaging_tax_category': 'standard'}
@@ -431,7 +438,8 @@ class TemporaryMySQLTest(GDOTestCase):
             self.assertEqual(0, int(GDO_Invoice.table().select('COUNT(*)').nocache().exec().fetch_val()))
             # Exercise the actual form actions and CSRF validation against the
             # same temporary tables, without a live HTTP server or provider.
-            form_values = dict(details, warehouse=str(warehouse.get_id()),
+            form_values = dict(billing_address_id=billing_card.get_id(), shipping_address_id=shipping_card.get_id(),
+                               customer_type='private', warehouse=str(warehouse.get_id()),
                                request_key='checkout-request-1')
             with patch.object(Application, 'IS_HTTP', True), \
                     patch.object(Application, 'current_href', return_value='/shop.checkout.html'), \
@@ -468,6 +476,8 @@ class TemporaryMySQLTest(GDOTestCase):
                                            'checkout-request-1', checkout_now)
             self.assertEqual(placed.get_id(), again.get_id())
             source = f'shop:{placed.get_id()}'
+            billing_card.save_val('address_text', 'New invoice address')
+            shipping_card.save_val('address_text', 'New delivery address')
             invoice = InvoiceService.find(12345, source)
             self.assertEqual(1, int(GDO_Invoice.table().select('COUNT(*)').nocache().exec().fetch_val()))
             self.assertIsNone(InvoiceService.find(54321, source))
@@ -492,6 +502,7 @@ class TemporaryMySQLTest(GDOTestCase):
                 self.assertIn(f'/billing.invoice.{invoice.get_id()}.html', page.get_fields()[1].get_href())
                 self.assertIn(placed.gdo_val('order_token'), page.get_fields()[2].get_href())
             self.assertIsInstance(restored, GDO_ShopPurchase)
+            self.assertEqual('Test Recipient\nTest address', restored.gdo_value('purchase_quote')['tax_context']['shipping_address'])
             card = restored.gdo_payment_description(payer, placed)
             self.assertIn('Stock reserved until:', card)
             self.assertIn('30.00', card)

@@ -1,13 +1,14 @@
 import secrets
 from datetime import datetime, timezone
 
+from gdo.address.GDO_Address import GDO_Address
+from gdo.address.GDT_AddressSelect import GDT_AddressSelect
 from gdo.base.Application import Application
 from gdo.base.Util import Strings
 from gdo.base.util.href import href
 from gdo.core.GDT_Container import GDT_Container
 from gdo.core.GDT_Enum import GDT_Enum
 from gdo.core.GDT_String import GDT_String
-from gdo.core.GDT_Text import GDT_Text
 from gdo.form.GDT_CSRF import GDT_CSRF
 from gdo.form.GDT_Hidden import GDT_Hidden
 from gdo.form.GDT_Submit import GDT_Submit
@@ -18,6 +19,7 @@ from gdo.shop.CheckoutService import CheckoutService
 from gdo.shop.GDO_ShopCart import GDO_ShopCart
 from gdo.shop.GDT_WarehouseSelect import GDT_WarehouseSelect
 from gdo.shop.QuoteService import QuoteService
+from gdo.ui.GDT_Link import GDT_Link
 
 
 class checkout(MethodForm):
@@ -36,13 +38,10 @@ class checkout(MethodForm):
     def gdo_create_form(self, form):
         if Application.IS_HTTP:
             form.add_field(GDT_CSRF())
-        form.add_fields(GDT_String('billing_name').maxlen(160).not_null(),
-                        GDT_Text('billing_address').maxlen(2000).not_null(),
-                        GDT_String('billing_country').maxlen(2).ascii().not_null(),
-                        GDT_String('shipping_country').maxlen(2).ascii(),
+        form.add_fields(GDT_AddressSelect('billing_address_id', self._env_user).not_null(),
+                        GDT_AddressSelect('shipping_address_id', self._env_user),
                         GDT_Enum('customer_type').choices({'private': 'private', 'company': 'company'})
                         .initial('private').not_null(),
-                        GDT_Text('shipping_address').maxlen(2000),
                         GDT_String('coupon').maxlen(64).ascii(),
                         GDT_WarehouseSelect('warehouse'),
                         GDT_Hidden('fingerprint').initial(''),
@@ -51,13 +50,21 @@ class checkout(MethodForm):
         form.actions().add_field(GDT_Submit('accept').text('shop_checkout_accept').calling(self.accept))
 
     def _details(self):
-        return {'billing_name': self.param_val('billing_name'),
-                'billing_address': self.param_val('billing_address'),
-                'billing_country': self.param_val('billing_country'),
-                'shipping_country': self.param_val('shipping_country'),
+        billing = self._postal_address(self.param_val('billing_address_id'))
+        shipping_id = self.param_val('shipping_address_id')
+        shipping = self._postal_address(shipping_id) if shipping_id else None
+        return {'billing_name': billing['name'], 'billing_address': billing['address'],
+                'billing_country': billing['country'], 'shipping_country': shipping['country'] if shipping else None,
                 'customer_type': self.param_val('customer_type'),
-                'shipping_address': self.param_val('shipping_address'),
+                'shipping_name': shipping['name'] if shipping else None,
+                'shipping_address': shipping['address'] if shipping else None,
                 'coupon': self.param_val('coupon') or None}
+
+    def _postal_address(self, address_id):
+        address = GDO_Address.for_owner(self._env_user, address_id)
+        if not address:
+            raise ValueError('Saved address unavailable')
+        return address.postal_snapshot()
 
     def preview(self):
         try:
@@ -94,7 +101,8 @@ class checkout(MethodForm):
 
     def render_page(self):
         form = self.get_form()
-        if not hasattr(self, '_quote_summary'):
-            return form
-        summary = Strings.html(self._quote_summary)
-        return GDT_Container().vertical().add_fields(GDT_HTML().html(f'<pre>{summary}</pre>'), form)
+        page = GDT_Container().vertical()
+        if hasattr(self, '_quote_summary'):
+            summary = Strings.html(self._quote_summary)
+            page.add_field(GDT_HTML().html(f'<pre>{summary}</pre>'))
+        return page.add_fields(GDT_Link().href(href('address', 'book')).text('shop_checkout_address_book'), form)

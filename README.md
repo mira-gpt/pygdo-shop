@@ -33,6 +33,7 @@ Mogwai, Chico and CGX — design discussion. Maintainer: to be agreed.
 - [pygdo-currency](https://github.com/mira-gpt/pygdo-currency) — money types.
 - [pygdo-payment](https://github.com/gizmore/pygdo-payment) — checkout and verified payment completion.
 - [pygdo-billing](https://github.com/mira-gpt/pygdo-billing) — issues the checkout invoice. Install its schema and configure the issuer name and address before enabling the upgraded checkout.
+- [pygdo-address](https://github.com/mira-gpt/pygdo-address) — private saved addresses for checkout. Customers choose a billing address and, for physical orders, a delivery address. The order and invoice retain their own copies; later edits to the address book do not change them.
 - [pygdo-tax](https://github.com/mira-gpt/pygdo-tax) — configured tax rules and calculations.
 - [pygdo-country](https://github.com/gizmore/pygdo-country) — country data, required by tax and currency.
 
