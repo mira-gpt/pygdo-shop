@@ -26,6 +26,7 @@ from gdo.shop.GDT_WarehouseSelect import GDT_WarehouseSelect
 from gdo.shop.GDO_ShopReservation import GDO_ShopReservation
 from gdo.shop.StockService import StockService
 from gdo.payment.GDO_Order import GDO_Order
+from gdo.payment.GDO_PaymentJournal import GDO_PaymentJournal
 from gdo.shop.GDO_ShopCoupon import GDO_ShopCoupon
 from gdo.shop.GDO_ShopCouponUse import GDO_ShopCouponUse
 from gdo.shop.GDO_ShopCouponEffect import GDO_ShopCouponEffect
@@ -57,6 +58,7 @@ from gdo.tax.germany import create_domestic_goods_rule
 from gdo.tax.method.germany_create import germany_create
 from gdo.base.Render import Mode
 from gdo.payment_paypal.method.capture import capture as PayPalCapture
+from gdo.payment_paypal.PayPalClient import PayPalClient
 from unittest.mock import MagicMock
 
 
@@ -109,7 +111,7 @@ class TemporaryMySQLTest(GDOTestCase):
             self.skipTest('isolated pygdo_test database unavailable')
         self.create_temporary_tables(
             db, GDO_ShopProduct, GDO_ShopCart, GDO_ShopCartItem, GDO_ShopSlug, GDO_Order, GDO_ShopWarehouse,
-            GDO_ShopStock, GDO_ShopReservation, GDO_ShopCoupon, GDO_ShopCouponUse, GDO_ShopCouponEffect,
+            GDO_PaymentJournal, GDO_ShopStock, GDO_ShopReservation, GDO_ShopCoupon, GDO_ShopCouponUse, GDO_ShopCouponEffect,
             GDO_ShopCouponItem, GDO_ShopPaymentException, GDO_ShopPackageCapacity, GDO_ShopOrderItem,
             GDO_ShopPackage, GDO_ShopPackageItem, GDO_ShopCheckout, GDO_ShopReturn, GDO_TaxRule, GDO_Invoice, GDO_Address,
         )
@@ -516,16 +518,24 @@ class TemporaryMySQLTest(GDOTestCase):
             with self.assertRaises(ValueError):
                 CheckoutService.accept(payer, warehouse.get_id(), details, '0' * 64,
                                        'checkout-request-1', checkout_now)
-            placed.save_vals({'order_processor': 'payment_paypal', 'order_remote_id': 'test-remote'})
+            placed.save_vals({'order_processor': 'payment_paypal', 'order_remote_id': 'TESTREMOTE'})
             client = MagicMock()
-            client.get_order.return_value = {'status': 'COMPLETED'}
-            client.verify_order.return_value = 'verified-capture-id'
+            client._sandbox = True
+            client.get_order.return_value = {
+                'id': 'TESTREMOTE', 'intent': 'CAPTURE', 'status': 'COMPLETED',
+                'purchase_units': [{'custom_id': placed.gdo_val('order_token'),
+                                    'amount': {'currency_code': 'EUR', 'value': '30.00'},
+                                    'payments': {'captures': [{'id': 'verified-capture-id', 'status': 'COMPLETED',
+                                                               'amount': {'currency_code': 'EUR', 'value': '30.00'}}]}}],
+            }
+            client.verify_order.side_effect = PayPalClient.verify_order
             paypal = MagicMock()
             paypal.client.return_value = client
+            paypal.journal_enabled.return_value = True
             capture_method = PayPalCapture()
             capture_method._env_user = payer
             capture_method.param_val = MagicMock(side_effect=lambda name: {'order': placed.gdo_val('order_token'),
-                                                                            'token': 'test-remote', 'PayerID': None}[name])
+                                                                            'token': 'TESTREMOTE', 'PayerID': None}[name])
             capture_method.msg = MagicMock()
             capture_method.err = MagicMock()
             original_order_value = GDO_Order.gdo_value
@@ -547,6 +557,12 @@ class TemporaryMySQLTest(GDOTestCase):
             self.assertEqual('paid', placed.gdo_val('order_status'))
             self.assertEqual(1, client.get_order.call_count)
             capture_method.err.assert_not_called()
+            entries = GDO_PaymentJournal.table().select().exec()
+            journal = entries.fetch_assoc()
+            self.assertEqual('sandbox', journal['journal_environment'])
+            self.assertEqual(Decimal('30.00'), Decimal(journal['journal_amount']))
+            self.assertEqual(str(placed.get_id()), str(journal['journal_order']))
+            self.assertFalse(entries.fetch_assoc())
             # Continue this same checkout into warehouse fulfilment.
             StockService.set_on_hand(warehouse.get_id(), box.get_id(), 2, checkout_now)
             purchased_line = (GDO_ShopOrderItem.table().select()
