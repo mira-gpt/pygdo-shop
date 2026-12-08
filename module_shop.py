@@ -24,6 +24,9 @@ from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 
 
 class module_shop(GDO_Module):
+    def gdo_method_connectors(self):
+        return 'web'
+
     def sandbox_product_id(self):
         return int(self.get_config_val('shop_sandbox_product_id') or 0)
 
