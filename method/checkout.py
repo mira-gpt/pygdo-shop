@@ -35,21 +35,29 @@ class checkout(MethodForm):
         # The acceptance service controls one explicit transaction.
         return False
 
+    def gdo_execute(self):
+        if CheckoutService.public_shop_closed(self._env_user):
+            return self.reply('shop_coming_soon')
+        return super().gdo_execute()
+
     def gdo_create_form(self, form):
         if Application.IS_HTTP:
             form.add_field(GDT_CSRF())
-        form.add_fields(GDT_AddressSelect('billing_address_id', self._env_user).not_null(),
-                        GDT_AddressSelect('shipping_address_id', self._env_user),
-                        GDT_Enum('customer_type').choices({'private': 'private', 'company': 'company'})
-                        .initial('private').not_null(),
-                        GDT_String('coupon').maxlen(64).ascii(),
-                        GDT_WarehouseSelect('warehouse'),
-                        GDT_Hidden('fingerprint').initial(''),
+        if CheckoutService.checkout_environment(self._env_user) != 'sandbox':
+            form.add_fields(GDT_AddressSelect('billing_address_id', self._env_user).not_null(),
+                            GDT_AddressSelect('shipping_address_id', self._env_user),
+                            GDT_Enum('customer_type').choices({'private': 'private', 'company': 'company'})
+                            .initial('private').not_null(),
+                            GDT_String('coupon').maxlen(64).ascii(),
+                            GDT_WarehouseSelect('warehouse'))
+        form.add_fields(GDT_Hidden('fingerprint').initial(''),
                         GDT_Hidden('request_key').initial(secrets.token_urlsafe(24)))
         form.actions().add_field(GDT_Submit('preview').text('shop_checkout_preview').calling(self.preview).default_button())
         form.actions().add_field(GDT_Submit('accept').text('shop_checkout_accept').calling(self.accept))
 
     def _details(self):
+        if CheckoutService.checkout_environment(self._env_user) == 'sandbox':
+            return {'billing_country': 'DE', 'customer_type': 'private'}
         billing = self._postal_address(self.param_val('billing_address_id'))
         shipping_id = self.param_val('shipping_address_id')
         shipping = self._postal_address(shipping_id) if shipping_id else None
@@ -68,7 +76,7 @@ class checkout(MethodForm):
 
     def preview(self):
         try:
-            warehouse_id = int(warehouse) if (warehouse := self.param_val('warehouse')) else None
+            warehouse_id = self._warehouse()
             cart = GDO_ShopCart.blank({'cart_owner': str(self._env_user.get_id())})
             quote = CheckoutService.calculate(cart, self._env_user, self._details(), datetime.now(timezone.utc))
             self.parameter('fingerprint').val(QuoteService.fingerprint(quote, warehouse_id))
@@ -91,7 +99,7 @@ class checkout(MethodForm):
 
     def accept(self):
         try:
-            warehouse_id = int(warehouse) if (warehouse := self.param_val('warehouse')) else None
+            warehouse_id = self._warehouse()
             order = CheckoutService.accept(self._env_user, warehouse_id, self._details(),
                                            self.param_val('fingerprint'), self.param_val('request_key'),
                                            datetime.now(timezone.utc))
@@ -99,10 +107,20 @@ class checkout(MethodForm):
             return self.err('shop_checkout_unavailable')
         return GDT_Redirect().href(href('shop', 'order', positional=(order.get_id(),)))
 
+    def _warehouse(self):
+        if CheckoutService.checkout_environment(self._env_user) == 'sandbox':
+            return None
+        return int(value) if (value := self.param_val('warehouse')) else None
+
     def render_page(self):
         form = self.get_form()
         page = GDT_Container().vertical()
+        sandbox = CheckoutService.checkout_environment(getattr(self, '_env_user', None)) == 'sandbox'
+        if sandbox:
+            page.add_field(GDT_HTML().text('shop_sandbox_checkout_notice'))
         if hasattr(self, '_quote_summary'):
             summary = Strings.html(self._quote_summary)
             page.add_field(GDT_HTML().html(f'<pre>{summary}</pre>'))
-        return page.add_fields(GDT_Link().href(href('address', 'book')).text('shop_checkout_address_book'), form)
+        if not sandbox:
+            page.add_field(GDT_Link().href(href('address', 'book')).text('shop_checkout_address_book'))
+        return page.add_field(form)

@@ -12,6 +12,20 @@ class ReservationService:
     """Coordinate stock and one optional coupon in the same transaction."""
 
     @staticmethod
+    def release(order):
+        """Release only this locked order's unconsumed stock and coupon holds."""
+        db = Application.db()
+        if not db.is_in_transaction() or order.gdo_val('order_status') != 'pending':
+            raise RuntimeError('Release requires a locked pending order')
+        order_id = int(order.get_id())
+        db.query(f"UPDATE {GDO_ShopReservation.table().gdo_table_name()} "
+                 "SET reservation_state='released' "
+                 f"WHERE reservation_order={order_id} AND reservation_state='held'")
+        db.query(f"UPDATE {GDO_ShopCouponUse.table().gdo_table_name()} "
+                 "SET cu_state='released' "
+                 f"WHERE cu_order={order_id} AND cu_state='held'")
+
+    @staticmethod
     def reserve(order_id, owner_id, warehouse_id, items, now, expires, coupon_id=None):
         db = Application.db()
         owns = not db.is_in_transaction()

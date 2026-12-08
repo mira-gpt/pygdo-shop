@@ -4,6 +4,7 @@ from gdo.base.Util import html
 from gdo.base.util.href import href
 from gdo.core.GDT_String import GDT_String
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
+from gdo.shop.CheckoutService import CheckoutService
 from gdo.message.GDT_HTML import GDT_HTML
 
 
@@ -14,8 +15,12 @@ class products(Method):
         return [GDT_String('search').maxlen(120).positional()]
 
     def gdo_execute(self):
+        user = getattr(self, '_env_user', None)
+        closed = CheckoutService.public_shop_closed(user)
         table = GDO_ShopProduct.table()
         query = table.select().where('product_published=1 AND product_catalogue=1')
+        if fixture := CheckoutService.hidden_sandbox_product(user):
+            query.where(f'product_id<>{fixture}')
         term = (self.param_val('search', False) or '').strip()
         if term:
             quoted = table.quote(term)
@@ -37,11 +42,18 @@ class products(Method):
                 cards.append(product.render_card(translations=texts))
         if Application.IS_HTTP:
             content = ''.join(cards) if cards else f'<p>{html(self.t("shop_no_products", ()))}</p>'
+            notice = ''
+            cart_link = ''
+            if closed:
+                notice = f'<p class="shop-opening-notice" role="status">{html(self.t("shop_coming_soon", ()))}</p>'
+            else:
+                cart_link = f'<a href="{html(href("shop", "cart"))}">{html(self.t("shop_view_cart", ()))}</a>'
+            if not closed and CheckoutService.checkout_environment(user) == 'sandbox':
+                notice = f'<p role="status">{html(self.t("shop_sandbox_catalogue_notice", ()))}</p>'
             search_url = html(href('shop', 'search'))
-            cart_url = html(href('shop', 'cart'))
             search = html(self.t('shop_search_products', ()))
-            cart = html(self.t('shop_view_cart', ()))
-            return GDT_HTML().html(f'<div class="shop-catalog"><div class="shop-grid">{content}</div>'
+            state = ' shop-preview' if closed else ''
+            return GDT_HTML().html(f'<div class="shop-catalog{state}">{notice}<div class="shop-grid">{content}</div>'
                                    f'<nav class="shop-catalog-actions"><a href="{search_url}">{search}</a>'
-                                   f'<a href="{cart_url}">{cart}</a></nav></div>')
+                                   f'{cart_link}</nav></div>')
         return self.reply('%s', ('\n'.join(lines) if lines else self.t('shop_no_products', ()),))

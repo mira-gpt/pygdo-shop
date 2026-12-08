@@ -4,6 +4,7 @@ from gdo.base.util.href import href
 from gdo.base.Util import html
 from gdo.message.GDT_HTML import GDT_HTML
 from gdo.shop.CartService import CartService
+from gdo.shop.CheckoutService import CheckoutService
 from gdo.shop.GDO_ShopCartItem import GDO_ShopCartItem
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct, display_price
 
@@ -35,6 +36,8 @@ class cart(Method):
                    product.gdo_val('product_price'))
 
     def gdo_execute(self):
+        if CheckoutService.public_shop_closed(self._env_user):
+            return self.reply('shop_coming_soon')
         entries = list(self.cart_entries())
         self._line_item_count = len(entries)
         if Application.IS_HTTP:

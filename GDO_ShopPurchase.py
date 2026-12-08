@@ -40,7 +40,7 @@ class GDO_ShopPurchase(GDO, WithOrdering):
                    for line in quote['lines'])
 
     def gdo_payment_available(self, user, order):
-        if str(user.get_id()) != self.gdo_val('purchase_owner'):
+        if str(user.get_id()) != self.gdo_val('purchase_owner') or self.gdo_payment_is_paused(user, order):
             return False
         try:
             value = self.gdo_value('purchase_quote')['reservation_expires']
@@ -48,6 +48,10 @@ class GDO_ShopPurchase(GDO, WithOrdering):
         except (KeyError, TypeError, ValueError):
             return False
         return datetime.now(timezone.utc) < expiry
+
+    def gdo_payment_is_paused(self, user, order):
+        from gdo.shop.CheckoutService import CheckoutService
+        return CheckoutService.public_shop_closed(user)
 
     def gdo_payment_description(self, user, order):
         from gdo.shop.QuoteService import QuoteService
@@ -64,11 +68,18 @@ class GDO_ShopPurchase(GDO, WithOrdering):
             raise ValueError('Purchase belongs to another user')
         return deepcopy(self.gdo_value('purchase_quote')['lines'])
 
+    def gdo_release_payment_hold(self, order):
+        ReservationService.release(order)
+        return True
+
     async def gdo_capture(self, user, order, capture_id, processor):
         from gdo.base.Application import Application
         db = Application.db()
         if not db.is_in_transaction():
             raise RuntimeError('Capture requires the payment transaction')
+        if order.gdo_val('order_status') == 'cancelled':
+            PaymentExceptionService.record_late_capture(order.get_id(), processor, capture_id, 'expired_hold')
+            return 'needs_review'
         try:
             lines = self.gdo_order_items(user)
             items = {}

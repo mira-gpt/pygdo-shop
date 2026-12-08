@@ -10,6 +10,7 @@ from gdo.shop.GDO_ShopSlug import GDO_ShopSlug
 from gdo.message.GDT_HTML import GDT_HTML
 from datetime import datetime, timezone
 from gdo.shop.StockService import StockService
+from gdo.shop.CheckoutService import CheckoutService
 
 
 class product(Method):
@@ -40,9 +41,11 @@ class product(Method):
         self._product_title = None
         self._product_meta_description = None
         table = GDO_ShopProduct.table()
+        fixture = CheckoutService.hidden_sandbox_product(getattr(self, '_env_user', None))
+        visibility = f' AND product_id<>{fixture}' if fixture else ''
         slug = table.quote(self.param_val('slug'))
         item = (table.select().where(f'product_slug={slug} AND product_published=1 '
-                                    'AND product_catalogue=1').first().nocache().exec().fetch_object())
+                                    'AND product_catalogue=1' + visibility).first().nocache().exec().fetch_object())
         if item is None:
             aliases = GDO_ShopSlug.table()
             alias = (aliases.select().where(f'slug_name={slug}').first().nocache().exec().fetch_object())
@@ -50,21 +53,22 @@ class product(Method):
                 return self.err('shop_product_not_found')
             product_id = int(alias.gdo_val('slug_product'))
             item = (table.select().where(f'product_id={product_id} AND product_published=1 '
-                                         'AND product_catalogue=1').first().nocache().exec().fetch_object())
+                                         'AND product_catalogue=1' + visibility).first().nocache().exec().fetch_object())
             if item is None:
                 return self.err('shop_product_not_found')
             if Application.IS_HTTP:
                 return GDT_Redirect().href(href('shop', 'product', positional=(item.gdo_val('product_slug'),)))
             self.msg('shop_slug_current', (item.gdo_val('product_slug'),))
         translations = item.translations()
+        closed = CheckoutService.public_shop_closed(getattr(self, '_env_user', None))
         self._product_title = translations.get('product_name', item.gdo_val('product_name'))
         description = translations.get('product_description', item.gdo_val('product_description'))
         long_text = translations.get('product_long_description', item.gdo_val('product_long_description'))
         digital = item.gdo_val('product_needs_shipping') == '0'
-        available = digital or StockService.has_available(item.get_id(), datetime.now(timezone.utc))
+        available = not closed and (digital or StockService.has_available(item.get_id(), datetime.now(timezone.utc)))
         digital_status = ('shop_digital_checkout' if digital and item.gdo_val('prod_after_paid')
                           else 'shop_digital_available')
-        availability = self.t(digital_status if digital else
+        availability = self.t('shop_coming_soon' if closed else digital_status if digital else
                               ('shop_available' if available else 'shop_unavailable'), ())
         if not Application.IS_HTTP:
             description = '\n\n'.join(filter(None, (description, long_text)))
@@ -78,7 +82,9 @@ class product(Method):
                                 add_label=self.t('shop_add_to_cart', ()) if available else '',
                                 translations=translations)
         browse = html(self.t('shop_browse_products', ()))
-        cart = html(self.t('shop_view_cart', ()))
-        return GDT_HTML().html(f'<div class="shop-catalog">{card}<nav class="shop-catalog-actions">'
+        cart_link = ('' if closed else
+                     f'<a href="{html(href("shop", "cart"))}">{html(self.t("shop_view_cart", ()))}</a>')
+        state = ' shop-preview' if closed else ''
+        return GDT_HTML().html(f'<div class="shop-catalog{state}">{card}<nav class="shop-catalog-actions">'
                                f'<a href="{html(href("shop", "products"))}">{browse}</a>'
-                               f'<a href="{html(href("shop", "cart"))}">{cart}</a></nav></div>')
+                               f'{cart_link}</nav></div>')

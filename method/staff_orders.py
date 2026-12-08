@@ -23,7 +23,8 @@ class staff_orders(MethodQueryTable):
 
     def gdo_table_query(self):
         checkout = GDO_ShopCheckout.table().gdo_table_name()
-        return self.gdo_table().select().where(f'order_id IN (SELECT checkout_order FROM {checkout})')
+        return self.gdo_table().select().where(
+            f"order_environment='live' AND order_id IN (SELECT checkout_order FROM {checkout})")
 
     def gdo_order_default(self):
         return 'order_created DESC, order_id DESC'

@@ -20,7 +20,7 @@ class PaymentExceptionService:
         try:
             order = (GDO_Order.table().select().where(f'order_id={order_id}')
                      .for_update().first().nocache().exec().fetch_object())
-            if not order or order.gdo_val('order_status') not in ('pending', 'needs_review'):
+            if not order or order.gdo_val('order_status') not in ('pending', 'cancelled', 'needs_review'):
                 raise ValueError('Order cannot be marked for review')
             exceptions = GDO_ShopPaymentException.table()
             where = f'spe_processor={exceptions.quote(processor)} AND spe_capture={exceptions.quote(capture_id)}'

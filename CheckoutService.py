@@ -2,10 +2,12 @@ import hmac
 import json
 import re
 from datetime import timedelta
+from decimal import Decimal
 
 from gdo.base.Application import Application
 from gdo.billing.InvoiceService import InvoiceService
 from gdo.payment.GDO_Order import GDO_Order
+from gdo.payment.module_payment import module_payment
 from gdo.shop.GDO_ShopCart import GDO_ShopCart
 from gdo.shop.GDO_ShopCheckout import GDO_ShopCheckout
 from gdo.shop.GDO_ShopOrderItem import GDO_ShopOrderItem
@@ -24,7 +26,36 @@ class CheckoutService:
     """Internal checkout transaction; no provider request is made here."""
 
     @staticmethod
+    def checkout_environment(user):
+        payment = module_payment.instance() if getattr(Application, 'LOADER', None) else None
+        return payment.checkout_environment(user) if payment else 'live'
+
+    @staticmethod
+    def public_shop_closed(user):
+        payment = module_payment.instance() if getattr(Application, 'LOADER', None) else None
+        return bool(payment and payment.sandbox_enabled() and payment.checkout_environment(user) != 'sandbox')
+
+    @staticmethod
+    def hidden_sandbox_product(user):
+        config = module_shop.instance() if getattr(Application, 'LOADER', None) else None
+        if config and CheckoutService.checkout_environment(user) != 'sandbox':
+            return config.sandbox_product_id()
+        return 0
+
+    @staticmethod
+    def validate_cart_environment(environment, fixture, lines, coupon):
+        if environment == 'sandbox':
+            if (not fixture or len(lines) != 1 or lines[0]['product_id'] != fixture
+                    or lines[0]['quantity'] != 1 or lines[0]['product_type'] != 'digital'
+                    or lines[0].get('after_paid') or coupon):
+                raise ValueError('Sandbox checkout requires a single inert test product and no coupon')
+        elif fixture and any(line['product_id'] == fixture for line in lines):
+            raise ValueError('The test product cannot be purchased in live checkout')
+
+    @staticmethod
     def calculate(cart, user, details, now, lock=False):
+        if CheckoutService.public_shop_closed(user):
+            raise ValueError('Shop is not open yet')
         now = StockService._utc(now)
         config = module_shop.instance()
         registration = config.get_config_val('shop_seller_registration')
@@ -37,6 +68,8 @@ class CheckoutService:
         if customer_type not in ('private', 'company'):
             raise ValueError('Customer type is required')
         lines = cart.gdo_order_items(user, lock=lock)
+        environment = CheckoutService.checkout_environment(user)
+        CheckoutService.validate_cart_environment(environment, config.sandbox_product_id(), lines, details.get('coupon'))
         coupon = CouponService.prepare(details['coupon'], now, lock=lock) if details.get('coupon') else None
         if coupon:
             lines.extend(coupon['rewards'])
@@ -66,7 +99,10 @@ class CheckoutService:
                                 'unit_price': amount, 'tax_category': category, 'product_type': 'physical'})
         quote = QuoteService.calculate(lines, context, TaxApi.stored_rules(lock=lock),
                                        effects=coupon['effects'] if coupon else (), charges=charges)
+        if environment == 'sandbox' and Decimal(quote['total']) < Decimal('0.50'):
+            raise ValueError('Sandbox test product must cost at least EUR 0.50')
         quote['coupon'] = {'id': coupon['id'], 'code': coupon['code'], 'effects': coupon['effects']} if coupon else None
+        quote['payment_environment'] = environment
         return quote
 
     @staticmethod
@@ -76,6 +112,8 @@ class CheckoutService:
         Request keys are owner-scoped; a retry returns the original order.
         Only physical lines require stock holds.
         """
+        if CheckoutService.public_shop_closed(user):
+            raise ValueError('Shop is not open yet')
         owner_id = int(user.get_id())
         warehouse_id = int(warehouse_id) if warehouse_id is not None else None
         now = StockService._utc(now)
@@ -103,12 +141,15 @@ class CheckoutService:
                          f'AND order_user={owner_id}').first().nocache().exec().fetch_object())
                 if not order:
                     raise ValueError('Prior order not found')
+                if order.payment_environment() != CheckoutService.checkout_environment(user):
+                    raise ValueError('Prior order belongs to another checkout environment')
                 db.commit()
                 return order
             quote = CheckoutService.calculate(cart, user, details, now, lock=True)
             if not hmac.compare_digest(QuoteService.fingerprint(quote, warehouse_id), fingerprint):
                 raise ValueError('The quote changed; review it again')
-            invoice = CheckoutService.invoice_snapshot(quote)
+            environment = quote['payment_environment']
+            invoice = CheckoutService.invoice_snapshot(quote) if environment == 'live' else None
             items = {}
             for line in quote['lines']:
                 if line['kind'] != 'product':
@@ -133,7 +174,7 @@ class CheckoutService:
                                                'purchase_quote': json.dumps(quote, ensure_ascii=False)})
             purchase._checkout_authorized = True
             try:
-                order = GDO_Order.create_for(purchase, user)
+                order = GDO_Order.create_for(purchase, user, environment=environment)
             finally:
                 purchase._checkout_authorized = False
             for line in quote['lines']:
@@ -154,7 +195,8 @@ class CheckoutService:
                                            quote['coupon']['id'] if quote['coupon'] else None)
             GDO_ShopCheckout.blank({'checkout_owner': str(owner_id), 'checkout_key': request_key,
                                     'checkout_fingerprint': fingerprint, 'checkout_order': str(order.get_id())}).insert()
-            InvoiceService.issue(owner_id, f'shop:{order.get_id()}', invoice)
+            if invoice is not None:
+                InvoiceService.issue(owner_id, f'shop:{order.get_id()}', invoice)
             db.commit()
             return order
         except BaseException:

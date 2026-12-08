@@ -48,6 +48,17 @@ class CheckoutFormTest(GDOTestCase):
             self.assertTrue(field.validate('3'))
             self.assertFalse(field.validate('30'))
 
+    def test_sandbox_form_does_not_collect_address_coupon_or_warehouse(self):
+        with patch.object(Application, 'IS_HTTP', True), \
+                patch('gdo.shop.method.checkout.CheckoutService.checkout_environment', return_value='sandbox'):
+            form = GDT_Form()
+            method = checkout().env_user(MagicMock())
+            method.gdo_create_form(form)
+            self.assertIsNotNone(form.get_field('csrf'))
+            for name in ('billing_address_id', 'shipping_address_id', 'warehouse', 'coupon'):
+                self.assertIsNone(form.get_field(name))
+            self.assertEqual({'billing_country': 'DE', 'customer_type': 'private'}, method._details())
+
     def test_preview_uses_server_quote_and_sets_fingerprint(self):
         method = checkout()
         method._env_user = MagicMock()

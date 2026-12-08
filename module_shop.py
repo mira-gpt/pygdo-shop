@@ -19,10 +19,14 @@ from gdo.shop.GDO_ShopPackageCapacity import GDO_ShopPackageCapacity
 from gdo.shop.GDO_ShopCheckout import GDO_ShopCheckout
 from gdo.shop.GDO_ShopReturn import GDO_ShopReturn
 from gdo.core.GDT_String import GDT_String
+from gdo.core.GDT_UInt import GDT_UInt
 from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 
 
 class module_shop(GDO_Module):
+    def sandbox_product_id(self):
+        return int(self.get_config_val('shop_sandbox_product_id') or 0)
+
     def gdo_load_scripts(self, page):
         self.add_js('js/pygdo-shop.js')
         self.add_css('css/pygdo-shop.css')
@@ -51,17 +55,20 @@ class module_shop(GDO_Module):
     def gdo_init_sidebar(self, page):
         from gdo.core.GDO_User import GDO_User
         from gdo.ui.GDT_Link import GDT_Link
+        from gdo.shop.CheckoutService import CheckoutService
 
         page._left_bar.add_field(GDT_Link('shop_products').href(self.href('products')).text('shop_browse_products').icon('shopping'))
         user = GDO_User.current()
         if user.is_authenticated() and user.is_user():
-            page._right_bar.add_field(GDT_Link('shop_cart').href(self.href('cart')).text('shop_view_cart'))
+            if not CheckoutService.public_shop_closed(user):
+                page._right_bar.add_field(GDT_Link('shop_cart').href(self.href('cart')).text('shop_view_cart'))
             page._right_bar.add_field(GDT_Link('shop_orders').href(self.href('orders')).text('shop_my_orders'))
         if user.is_authenticated() and user.is_staff():
             page._right_bar.add_field(GDT_Link('shop_manage').href(self.href('manage')).text('shop_manage_link'))
 
     def gdo_module_config(self):
-        return [GDT_String('shop_seller_registration').maxlen(64),
+        return [GDT_UInt('shop_sandbox_product_id').min(1),
+                GDT_String('shop_seller_registration').maxlen(64),
                 GDT_MoneyAmount('shop_shipping_amount').min(0),
                 GDT_String('shop_shipping_tax_category').maxlen(64),
                 GDT_MoneyAmount('shop_packaging_amount').min(0),

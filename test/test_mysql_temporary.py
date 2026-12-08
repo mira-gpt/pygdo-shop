@@ -27,6 +27,7 @@ from gdo.shop.GDO_ShopReservation import GDO_ShopReservation
 from gdo.shop.StockService import StockService
 from gdo.payment.GDO_Order import GDO_Order
 from gdo.payment.GDO_PaymentJournal import GDO_PaymentJournal
+from gdo.payment.module_payment import module_payment
 from gdo.shop.GDO_ShopCoupon import GDO_ShopCoupon
 from gdo.shop.GDO_ShopCouponUse import GDO_ShopCouponUse
 from gdo.shop.GDO_ShopCouponEffect import GDO_ShopCouponEffect
@@ -73,6 +74,44 @@ class TemporaryMySQLTest(GDOTestCase):
                 table = cls.table()
                 db.create_table(table)
                 self.addCleanup(original, f'DROP TEMPORARY TABLE IF EXISTS {table.gdo_table_name()}')
+
+    def test_terminal_unpaid_checkout_releases_stock_and_coupon_before_expiry(self):
+        Application.init_test(os.getcwd())
+        db = Application.db()
+        if not db or Application.config('db.name') != 'pygdo_test':
+            self.skipTest('isolated pygdo_test database unavailable')
+        self.create_temporary_tables(db, GDO_Order, GDO_PaymentJournal, GDO_ShopPaymentException,
+                                     GDO_ShopReservation, GDO_ShopCouponUse, GDO_ShopCoupon,
+                                     GDO_ShopWarehouse, GDO_ShopProduct, GDO_ShopStock)
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(minutes=10)
+        warehouse = GDO_ShopWarehouse.blank({'warehouse_name': 'Test'}).insert()
+        product = GDO_ShopProduct.blank({'product_slug': 'test', 'product_name': 'Test',
+                                         'product_price': '10', 'product_published': '1',
+                                         'product_needs_shipping': '1'}).insert()
+        coupon = GDO_ShopCoupon.blank({'coupon_code': 'SINGLE', 'coupon_enabled': '1',
+                                      'coupon_limit': '1'}).insert()
+        StockService.set_on_hand(warehouse.get_id(), product.get_id(), 1, now)
+        order = GDO_Order.blank({'order_user': '12345', 'order_token': 'stripe-expired',
+                                 'order_price': '10', 'order_item': '{}',
+                                 'order_processor': 'payment_stripe'}).insert()
+        other = GDO_Order.blank({'order_user': '12345', 'order_token': 'fresh-order',
+                                 'order_price': '10', 'order_item': '{}'}).insert()
+        items = {int(product.get_id()): 1}
+        self.assertTrue(ReservationService.reserve(order.get_id(), 12345, warehouse.get_id(), items,
+                                                   now, expires, coupon.get_id()))
+        self.assertFalse(StockService.has_available(product.get_id(), now))
+        with patch.object(GDO_Order, 'get_item', return_value=GDO_ShopPurchase.blank()), \
+                patch.object(GDO_Order, 'gdo_value', return_value=MagicMock()):
+            self.assertTrue(order.release_payment_hold('payment_stripe'))
+            self.assertEqual('cancelled', order.gdo_val('order_status'))
+            self.assertFalse(order.release_payment_hold('payment_stripe'))
+            self.assertTrue(StockService.has_available(product.get_id(), now))
+            self.assertTrue(ReservationService.reserve(other.get_id(), 12345, warehouse.get_id(), items,
+                                                       now, expires, coupon.get_id()))
+            self.assertFalse(asyncio.run(order.complete('ch_late')))
+        self.assertEqual('needs_review', order.gdo_val('order_status'))
+        self.assertFalse(StockService.has_available(product.get_id(), now))
 
     def test_product_translation_round_trip(self):
         Application.init_test(os.getcwd())
@@ -493,6 +532,7 @@ class TemporaryMySQLTest(GDOTestCase):
             enabled_module.gdo_classes.return_value = [GDO_ShopPurchase]
             loader = MagicMock()
             loader.enabled.return_value = [enabled_module]
+            loader.get_module.return_value = None
             with patch('gdo.payment.GDO_Order.ModuleLoader.instance', return_value=loader):
                 restored = placed.get_item()
                 confirmation = ShopOrder().input('id', placed.get_id())
@@ -520,7 +560,7 @@ class TemporaryMySQLTest(GDOTestCase):
                                        'checkout-request-1', checkout_now)
             placed.save_vals({'order_processor': 'payment_paypal', 'order_remote_id': 'TESTREMOTE'})
             client = MagicMock()
-            client._sandbox = True
+            client._sandbox = False
             client.get_order.return_value = {
                 'id': 'TESTREMOTE', 'intent': 'CAPTURE', 'status': 'COMPLETED',
                 'purchase_units': [{'custom_id': placed.gdo_val('order_token'),
@@ -559,7 +599,7 @@ class TemporaryMySQLTest(GDOTestCase):
             capture_method.err.assert_not_called()
             entries = GDO_PaymentJournal.table().select().exec()
             journal = entries.fetch_assoc()
-            self.assertEqual('sandbox', journal['journal_environment'])
+            self.assertEqual('live', journal['journal_environment'])
             self.assertEqual(Decimal('30.00'), Decimal(journal['journal_amount']))
             self.assertEqual(str(placed.get_id()), str(journal['journal_order']))
             self.assertFalse(entries.fetch_assoc())
@@ -709,6 +749,44 @@ class TemporaryMySQLTest(GDOTestCase):
                 self.assertFalse(digital_order.get_item().gdo_needs_shipping(digital_order))
                 self.assertTrue(asyncio.run(digital_order.complete('digital-capture-01', processor='test')))
             self.assertEqual('paid', digital_order.gdo_val('order_status'))
+            test_payment = module_payment()
+            test_values = {'payment_mode': 'sandbox'}
+            config.sandbox_product_id.return_value = int(download.get_id())
+            digital_user.is_authenticated.return_value = True
+            digital_user.is_system.return_value = False
+            digital_user.is_staff.return_value = True
+            sandbox_details = {'billing_country': 'DE', 'customer_type': 'private'}
+            with patch.object(module_payment, 'instance', return_value=test_payment), \
+                    patch.object(test_payment, 'get_config_val', side_effect=test_values.get), \
+                    patch.object(InvoiceService, 'issue') as issue, \
+                    patch.object(ReservationService, 'reserve') as reserve:
+                digital_user.is_staff.return_value = False
+                with self.assertRaisesRegex(ValueError, 'Shop is not open yet'):
+                    CheckoutService.accept(digital_user, None, sandbox_details, '0' * 64,
+                                           'public-closed-test', checkout_now)
+                digital_user.is_staff.return_value = True
+                quote = CheckoutService.calculate(digital_cart, digital_user, sandbox_details, checkout_now)
+                self.assertEqual('sandbox', quote['payment_environment'])
+                with self.assertRaises(ValueError):
+                    CheckoutService.calculate(digital_cart, digital_user, dict(sandbox_details, coupon='WELCOME'),
+                                              checkout_now)
+                fp = QuoteService.fingerprint(quote, None)
+                test_order = CheckoutService.accept(digital_user, None, sandbox_details, fp,
+                                                    'sandbox-checkout-01', checkout_now)
+                issue.assert_not_called()
+                reserve.assert_not_called()
+                self.assertEqual('sandbox', test_order.payment_environment())
+                with self.assertRaises(ValueError):
+                    asyncio.run(test_order.complete('wrong-live-capture'))
+                with patch.object(GDO_Order, 'get_item') as fulfil:
+                    self.assertTrue(asyncio.run(test_order.complete('synthetic-capture', environment='sandbox')))
+                    self.assertFalse(asyncio.run(test_order.complete('synthetic-capture', environment='sandbox')))
+                    fulfil.assert_not_called()
+                self.assertEqual('paid', test_order.gdo_val('order_status'))
+                self.assertIsNone(InvoiceService.find(54321, f'shop:{test_order.get_id()}'))
+                with self.assertRaises(ValueError):
+                    PackingService.create_package(test_order.get_id(), box.get_id(),
+                                                  'sandbox-parcel-01', checkout_now)
         with self.assertRaises(ValueError):
             PackingService.assign_order_line(parcel_b.get_id(), line.get_id(), 2)
         self.assertEqual(0, PackingService.assign_order_line(parcel_b.get_id(), line.get_id(), 1))

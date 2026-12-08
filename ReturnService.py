@@ -77,7 +77,7 @@ class ReturnService:
         try:
             order = (GDO_Order.table().select().where(f'order_id={order_id}').for_update()
                      .first().nocache().exec().fetch_object())
-            if not order or order.gdo_val('order_status') != 'paid':
+            if not order or order.payment_environment() != 'live' or order.gdo_val('order_status') != 'paid':
                 raise ValueError('Paid order not found')
             table = GDO_ShopReturn.table()
             existing = (table.select().where(f'return_request={table.quote(request_key)}')

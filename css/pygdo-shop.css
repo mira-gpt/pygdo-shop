@@ -13,6 +13,10 @@
 .shop-detail-buy { display: inline-block; padding: .7rem 1rem; background: #1665a6; color: white; border-radius: .3rem; }
 @media (max-width: 640px) { .shop-card-detail { grid-template-columns: 1fr; } }
 .shop-catalog-actions { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.shop-preview .shop-card { background: #f0f1f3; border-color: #b7bdc4; }
+.shop-preview .shop-card img { filter: grayscale(1); }
+.shop-preview .shop-card-price { color: #555e68; }
+.shop-opening-notice { padding: .75rem 1rem; border-inline-start: .25rem solid #657181; background: #f0f1f3; color: #25303b; }
 .shop-image-zoom { border: 0; padding: 0; background: transparent; max-width: 95vw; max-height: 95vh; cursor: zoom-out; }
 .shop-image-zoom::backdrop { background: rgba(0, 0, 0, .8); }
 .shop-image-zoom img { display: block; max-width: 90vw; max-height: 90vh; object-fit: contain; }

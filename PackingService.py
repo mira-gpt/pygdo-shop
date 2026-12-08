@@ -70,7 +70,7 @@ class PackingService:
         order_id = int(package.gdo_val('package_order'))
         order = (GDO_Order.table().select().where(f'order_id={order_id}').for_update()
                  .first().nocache().exec().fetch_object())
-        if not order or order.gdo_val('order_status') != 'paid':
+        if not order or order.payment_environment() != 'live' or order.gdo_val('order_status') != 'paid':
             raise ValueError('Order is not paid')
         package = (GDO_ShopPackage.table().select().where(f'package_id={package_id} AND package_order={order_id}')
                    .for_update().first().nocache().exec().fetch_object())
@@ -230,7 +230,7 @@ class PackingService:
         try:
             order = (GDO_Order.table().select().where(f'order_id={order_id}').for_update()
                      .first().nocache().exec().fetch_object())
-            if not order or order.gdo_val('order_status') != 'paid':
+            if not order or order.payment_environment() != 'live' or order.gdo_val('order_status') != 'paid':
                 raise ValueError('Order is not paid')
             packages = GDO_ShopPackage.table()
             existing = (packages.select().where(f'package_request={packages.quote(request_key)}')
@@ -319,7 +319,7 @@ class PackingService:
             order_id = int(package.gdo_val('package_order'))
             order = (GDO_Order.table().select().where(f'order_id={order_id}')
                      .for_update().first().nocache().exec().fetch_object())
-            if not order or order.gdo_val('order_status') != 'paid':
+            if not order or order.payment_environment() != 'live' or order.gdo_val('order_status') != 'paid':
                 raise ValueError('Order is not paid')
             package = (GDO_ShopPackage.table().select().where(f'package_id={package_id} AND package_order={order_id}')
                        .for_update().first().nocache().exec().fetch_object())

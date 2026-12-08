@@ -43,6 +43,38 @@ class CatalogueTest(GDOTestCase):
         table.quote.assert_called_once_with("mug' OR 1=1")
         query.where.assert_called_once_with("(LOCATE('escaped', product_name)>0 OR LOCATE('escaped', product_slug)>0)")
 
+    def test_sandbox_notice_is_only_visible_in_sandbox_checkout(self):
+        prefix = 'gdo.shop.method.products'
+        table = MagicMock()
+        table.select.return_value.where.return_value.order.return_value.nocache.return_value.exec.return_value.fetch_object.return_value = None
+        method = products()
+        method.t = MagicMock(side_effect=lambda key, _: key)
+        with patch(f'{prefix}.GDO_ShopProduct.table', return_value=table), \
+                patch.object(GDO_ShopProduct, 'translations_for', return_value={}), \
+                patch(f'{prefix}.href', return_value='/shop'), \
+                patch.object(Application, 'IS_HTTP', True), \
+                patch(f'{prefix}.CheckoutService.checkout_environment', side_effect=['sandbox', 'live']):
+            self.assertIn('role="status">shop_sandbox_catalogue_notice', method.gdo_execute().render_html())
+            self.assertNotIn('shop_sandbox_catalogue_notice', method.gdo_execute().render_html())
+
+    def test_closed_catalogue_shows_products_but_not_cart(self):
+        prefix = 'gdo.shop.method.products'
+        table, item = MagicMock(), MagicMock()
+        item.render_card.return_value = '<article>Preview product</article>'
+        table.select.return_value.where.return_value.order.return_value.nocache.return_value.exec.return_value.fetch_object.side_effect = [item, None]
+        method = products()
+        method.t = MagicMock(side_effect=lambda key, _: key)
+        with patch(f'{prefix}.GDO_ShopProduct.table', return_value=table), \
+                patch.object(GDO_ShopProduct, 'translations_for', return_value={}), \
+                patch(f'{prefix}.href', side_effect=lambda module, method: f'/{module}.{method}'), \
+                patch.object(Application, 'IS_HTTP', True), \
+                patch(f'{prefix}.CheckoutService.public_shop_closed', return_value=True):
+            output = method.gdo_execute().render_html()
+        self.assertIn('shop-catalog shop-preview', output)
+        self.assertIn('shop_coming_soon', output)
+        self.assertIn('Preview product', output)
+        self.assertNotIn('/shop.cart', output)
+
     def test_search_form_redirects_to_encoded_catalogue_route(self):
         method = search()
         self.assertFalse(method.gdo_needs_authentication())

@@ -50,15 +50,20 @@ class order(Method):
                 description += f'\nShipped: {shipped}/{required}'
         except (ValueError, TypeError, KeyError):
             return self.err('shop_order_unavailable')
-        summary = f"Order {order_id}: {row.gdo_val('order_status')}\n{description}"
+        sandbox = row.payment_environment() == 'sandbox'
+        heading = 'Sandbox order' if sandbox else 'Order'
+        summary = f"{heading} {order_id}: {row.gdo_val('order_status')}\n{description}"
         if not Application.IS_HTTP:
             return self.reply('%s', (summary,))
         Application.header('Cache-Control', 'private, no-store')
         page = GDT_Container().vertical().add_field(GDT_HTML().html(f'<pre>{Strings.html(summary)}</pre>'))
-        if invoice := InvoiceService.find(owner, f'shop:{order_id}'):
+        if not sandbox and (invoice := InvoiceService.find(owner, f'shop:{order_id}')):
             page.add_field(GDT_Link().text('mt_billing_invoice')
                            .href(href('billing', 'invoice', positional=(invoice.get_id(),))))
-        if row.gdo_val('order_status') == 'pending' and purchase.gdo_payment_available(self._env_user, row):
-            page.add_field(GDT_Link().text('shop_continue_payment')
-                           .href(href('payment', 'choose', '&order=' + row.gdo_val('order_token'))))
+        if row.gdo_val('order_status') == 'pending':
+            if purchase.gdo_payment_is_paused(self._env_user, row):
+                page.add_field(GDT_HTML().text('shop_coming_soon'))
+            elif purchase.gdo_payment_available(self._env_user, row):
+                page.add_field(GDT_Link().text('shop_continue_payment')
+                               .href(href('payment', 'choose', '&order=' + row.gdo_val('order_token'))))
         return page
