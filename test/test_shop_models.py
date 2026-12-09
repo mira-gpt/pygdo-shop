@@ -80,6 +80,8 @@ class ShopModelTest(GDOTestCase):
                 self.assertEqual(1, page._left_bar.add_field.call_count)
                 self.assertEqual('shopping', page._left_bar.add_field.call_args.args[0]._icon_name)
                 self.assertEqual(expected_right, page._right_bar.add_field.call_count)
+                for call in page._right_bar.add_field.call_args_list:
+                    self.assertEqual('shopping', call.args[0]._icon_name)
 
     def test_admin_dashboard_link(self):
         module = module_shop()

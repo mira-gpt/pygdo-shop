@@ -64,10 +64,10 @@ class module_shop(GDO_Module):
         user = GDO_User.current()
         if user.is_authenticated() and user.is_user():
             if not CheckoutService.public_shop_closed(user):
-                page._right_bar.add_field(GDT_Link('shop_cart').href(self.href('cart')).text('shop_view_cart'))
-            page._right_bar.add_field(GDT_Link('shop_orders').href(self.href('orders')).text('shop_my_orders'))
+                page._right_bar.add_field(GDT_Link('shop_cart').href(self.href('cart')).text('shop_view_cart').icon('shopping'))
+            page._right_bar.add_field(GDT_Link('shop_orders').href(self.href('orders')).text('shop_my_orders').icon('shopping'))
         if user.is_authenticated() and user.is_staff():
-            page._right_bar.add_field(GDT_Link('shop_manage').href(self.href('manage')).text('shop_manage_link'))
+            page._right_bar.add_field(GDT_Link('shop_manage').href(self.href('manage')).text('shop_manage_link').icon('shopping'))
 
     def gdo_module_config(self):
         return [GDT_UInt('shop_sandbox_product_id').min(1),
