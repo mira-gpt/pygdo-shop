@@ -75,7 +75,7 @@ class ShopNavigationTest(GDOTestCase):
                 patch('gdo.shop.method.staff_orders.GDO_ShopCheckout.table', return_value=checkout):
             staff_orders().gdo_table_query()
         table.select.return_value.where.assert_called_once_with(
-            'order_id IN (SELECT checkout_order FROM gdo_shop_checkout)')
+            "order_environment='live' AND order_id IN (SELECT checkout_order FROM gdo_shop_checkout)")
 
     def test_order_list_links_use_numeric_order_ids(self):
         row = MagicMock()

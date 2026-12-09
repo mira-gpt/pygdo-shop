@@ -169,6 +169,38 @@ class CartTest(GDOTestCase):
             self.assertIs(method.reply.return_value, method.form_submitted())
             method.reply.assert_called_once_with('shop_cart_adjusted')
 
+    def test_remove_requires_post_and_csrf_then_redirects_to_cart(self):
+        Cache.init()
+        Application.mode(Mode.render_html)
+        user = MagicMock()
+        user.is_authenticated.return_value = True
+        user.get_id.return_value = '42'
+        for verb, token, should_change in [('GET', 'valid', False), ('POST', 'bad', False), ('POST', 'valid', True)]:
+            with self.subTest(verb=verb, token=token):
+                method = remove()
+                method._env_user = user
+                method._raw_args.pargs = ['blue-mug']
+                method.input('csrf', token).input('submit', '1')
+                method.err = MagicMock()
+                with (patch.object(Application, 'IS_HTTP', True),
+                      patch.object(Application, 'get_request_method', return_value=verb),
+                      patch.object(Application, 'current_href', return_value='/shop.remove.blue-mug.html'),
+                      patch.object(Application, 'is_unit_test', return_value=False),
+                      patch.object(Application, 'is_html', return_value=True),
+                      patch.object(Application, 'status') as status, patch.object(Application, 'header') as header,
+                      patch('gdo.form.GDT_CSRF.GDO_User.current', return_value=user),
+                      patch('gdo.form.GDT_CSRF.Cache.get', return_value=['valid']),
+                      patch('gdo.form.GDT_CSRF.Cache.set'), patch.object(CartService, 'change') as change,
+                      Trans('en')):
+                    method.gdo_execute()
+                if should_change:
+                    change.assert_called_once_with('42', 'blue-mug')
+                    status.assert_called_once_with('303 See Other')
+                    header.assert_called_once_with('Location', '/shop.cart.html?_lang=en')
+                else:
+                    change.assert_not_called()
+                    header.assert_not_called()
+
     def test_unpublished_item_rolls_back(self):
         db = MagicMock()
         db.is_in_transaction.return_value = False

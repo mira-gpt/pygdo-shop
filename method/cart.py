@@ -2,6 +2,7 @@ from gdo.base.Method import Method
 from gdo.base.Application import Application
 from gdo.base.util.href import href
 from gdo.base.Util import html
+from gdo.form.GDT_CSRF import GDT_CSRF
 from gdo.message.GDT_HTML import GDT_HTML
 from gdo.shop.CartService import CartService
 from gdo.shop.CheckoutService import CheckoutService
@@ -73,6 +74,7 @@ class cart(Method):
             markup.extend(f'<th scope="col">{label(key)}</th>' for key in columns)
             markup.append('</tr></thead><tbody>')
             amounts = []
+            csrf = None
             for name, slug, quantity, price in entries:
                 markup.append(f'<tr><th scope="row">{html(name)}</th>')
                 if price is None:
@@ -83,9 +85,13 @@ class cart(Method):
                                   f'<td>{money(CartService.total([(price, quantity)]))}</td>')
                 if not printable:
                     if slug:
+                        if csrf is None:
+                            csrf = GDT_CSRF().render_form()
                         url = html(href('shop', 'remove', positional=(slug,)))
-                        markup.append(f'<td><a href="{url}" aria-label="{label("shop_remove_product", name)}">'
-                                      f'{label("shop_cart_remove")}</a></td>')
+                        markup.append(f'<td><form method="post" action="{url}">{csrf}'
+                                      f'<button type="submit" name="submit" value="1" '
+                                      f'aria-label="{label("shop_remove_product", name)}">'
+                                      f'{label("shop_cart_remove")}</button></form></td>')
                     else:
                         markup.append('<td>—</td>')
                 markup.append('</tr>')

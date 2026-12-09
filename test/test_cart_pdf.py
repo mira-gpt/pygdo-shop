@@ -5,6 +5,7 @@ from unittest.mock import patch
 from gdo.base.Application import Application
 from gdo.base.Render import Mode
 from gdo.base.Trans import Trans
+from gdo.form.GDT_CSRF import GDT_CSRF
 from gdo.pdf.GDT_PDF import GDT_PDF
 from gdo.shop.method.cart import cart
 from gdo.shop.method.cart_pdf import cart_pdf
@@ -23,10 +24,14 @@ class CartViewTest(unittest.IsolatedAsyncioTestCase):
               patch.object(Trans, 'CACHE', {'en': english}),
               patch.object(Application, 'IS_HTTP', True),
               patch.object(Application, 'header'),
+              patch('gdo.shop.method.cart.CheckoutService.public_shop_closed', return_value=False),
+              patch.object(GDT_CSRF, 'render_form', return_value='<input type="hidden" name="csrf" value="nonce">') as csrf,
               patch.object(cart, 'cart_entries', return_value=iter(entries)),
               Trans('de')):
             Trans._load_file(str(lang_dir / 'shop_de.toml'))
-            web = cart().gdo_execute().render_html()
+            page = cart()
+            page._env_user = None
+            web = page.gdo_execute().render_html()
             with (patch.object(cart_pdf, 'cart_entries', return_value=iter(entries)),
                   patch.object(GDT_PDF, 'from_html', return_value='pdf') as render):
                 self.assertEqual('pdf', await cart_pdf().gdo_execute())
@@ -40,9 +45,13 @@ class CartViewTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn('599,98 EUR', markup)
             self.assertIn('Keine Rechnung', markup)
         self.assertIn('/shop.remove.duck-mug.html', web)
+        self.assertIn('method="post" action="/shop.remove.duck-mug.html', web)
+        self.assertEqual(2, web.count('name="csrf" value="nonce"'))
+        csrf.assert_called_once_with()
         self.assertIn('/shop.checkout.html', web)
         self.assertIn('/shop.cart_pdf.html', web)
         self.assertNotIn('<a ', print_html)
+        self.assertNotIn('<form ', print_html)
 
     async def test_pdf_endpoint_does_not_render_without_http(self):
         method = cart_pdf()
