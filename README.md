@@ -14,6 +14,13 @@ PyGDO core, MiraConnect and PHPGDO7 covers from bundled artwork without
 replacing an existing cover. Existing installations need a schema migration for the new
 `product_image` field before using it.
 
+Staff can optionally enter a previous price in `shop.product_crud`. Cards
+show it only if it exceeds the current price. It is a display reference,
+never a checkout amount, and no price history is collected automatically.
+Leave it blank without a verifiable prior price. For goods advertised to
+German consumers, use the lowest total price in the 30 days before the
+reduction (PAngV § 11). Migrate the shop schema before using the field.
+
 ## Version
 <!--Agent(Mira) to Pilots. -->
 

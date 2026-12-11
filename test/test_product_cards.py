@@ -17,6 +17,21 @@ class ProductCardsTest(GDOTestCase):
         self.assertEqual('600.00', display_price('600.0000'))
         self.assertEqual('1.2345', display_price('1.2345'))
 
+    def test_previous_price_is_optional_and_display_only_on_both_cards(self):
+        item = MagicMock()
+        fields = {'product_slug': 'duck', 'product_name': 'Duck', 'product_price': '10.00'}
+        item.gdo_val.side_effect = fields.get
+        with (patch('gdo.shop.ProductImage.product_image', return_value=None),
+              patch('gdo.shop.GDO_ShopProduct.href', return_value='/product'),
+              patch('gdo.shop.GDO_ShopProduct.t', return_value='Previous price')):
+            for old, shown in ((None, False), ('9', False), ('10.0000', False), ('13.37', True)):
+                fields['product_old_price'] = old
+                for detailed in (False, True):
+                    with self.subTest(old=old, detailed=detailed):
+                        card = GDO_ShopProduct.render_card(item, detailed=detailed)
+                        self.assertIn('10.00 EUR', card)
+                        self.assertEqual(shown, 'Previous price: <del>13.37 EUR</del>' in card)
+
     def test_product_page_title_escapes_product_name(self):
         method = product()
         method._product_title = 'Duck & <Friends>'
@@ -59,9 +74,9 @@ class ProductCardsTest(GDOTestCase):
         method.param_val = MagicMock(return_value='')
         method.t = MagicMock(side_effect=lambda key, args: key)
         first = MagicMock()
-        first.gdo_val.side_effect = lambda key: {'product_slug': 'first', 'product_name': '<First>', 'product_price': '14.4900'}[key]
+        first.gdo_val.side_effect = {'product_slug': 'first', 'product_name': '<First>', 'product_price': '14.4900'}.get
         second = MagicMock()
-        second.gdo_val.side_effect = lambda key: {'product_slug': 'second', 'product_name': 'Second', 'product_price': '600.0000'}[key]
+        second.gdo_val.side_effect = {'product_slug': 'second', 'product_name': 'Second', 'product_price': '600.0000'}.get
         first.render_card.side_effect = lambda **kwargs: GDO_ShopProduct.render_card(first, **kwargs)
         second.render_card.side_effect = lambda **kwargs: GDO_ShopProduct.render_card(second, **kwargs)
         with patch.object(Application, 'IS_HTTP', True), \

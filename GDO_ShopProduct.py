@@ -11,6 +11,7 @@ from gdo.language.GDT_I18n import GDT_I18n, GDT_I18nText
 from gdo.language.WithTranslation import WithTranslation
 from gdo.shop.GDT_AfterPayment import GDT_AfterPayment
 from decimal import Decimal
+from gdo.base.Trans import t
 from gdo.base.Util import html
 from gdo.base.util.href import href
 
@@ -38,6 +39,7 @@ class GDO_ShopProduct(WithTranslation, GDO):
             GDT_I18nText('product_long_description'),
             GDT_File('product_image').images().no_delete(True).label('shop_product_image'),
             GDT_MoneyAmount('product_price').not_null().min(0),
+            GDT_MoneyAmount('product_old_price').min(0).tooltip('tt_product_old_price'),
             GDT_MoneyAmount('product_cost').min(0),
             GDT_String('product_tax_category').maxlen(64),
             GDT_Bool('product_published').not_null().initial('0'),
@@ -64,14 +66,20 @@ class GDO_ShopProduct(WithTranslation, GDO):
         from gdo.shop.ProductImage import product_image
         translations = translations or {}
         name = html(translations.get('product_name', self.gdo_val('product_name')) or '')
-        price = html(display_price(self.gdo_val('product_price')))
+        current_price = self.gdo_val('product_price')
+        price = f'{html(display_price(current_price))} EUR'
+        old_price = self.gdo_val('product_old_price')
+        if old_price not in (None, '') and Decimal(old_price) > Decimal(current_price):
+            old_label = html(t('product_old_price'))
+            price = (f'<span class="shop-old-price">{old_label}: '
+                     f'<del>{html(display_price(old_price))} EUR</del></span> {price}')
         image = product_image(self, zoom=detailed)
         picture = image.render_html() if image else ''
         if not detailed:
             url = html(href('shop', 'product', positional=(self.gdo_val('product_slug'),)))
             return (f'<article class="shop-card"><a class="shop-card-link" href="{url}">'
                     f'{picture}<span class="shop-card-name">{name}</span>'
-                    f'<span class="shop-card-price">{price} EUR</span></a></article>')
+                    f'<span class="shop-card-price">{price}</span></a></article>')
         description = html(translations.get('product_description', self.gdo_val('product_description')) or '')
         long_text = translations.get('product_long_description', self.gdo_val('product_long_description'))
         long_description = (f'<p class="shop-detail-long-description">{_render_long_description(long_text)}</p>'
@@ -82,5 +90,5 @@ class GDO_ShopProduct(WithTranslation, GDO):
         return (f'<article class="shop-card shop-card-detail"><div class="shop-detail-image">{picture}</div>'
                 f'<div class="shop-detail-content"><h1>{name}</h1>'
                 f'<p class="shop-detail-description">{description}</p>'
-                f'<p class="shop-card-price">{price} EUR</p><p class="shop-detail-status">{status}</p>'
+                f'<p class="shop-card-price">{price}</p><p class="shop-detail-status">{status}</p>'
                 f'{action}{long_description}</div></article>')

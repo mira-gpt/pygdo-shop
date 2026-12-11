@@ -6,6 +6,7 @@
 .shop-card-link img { display: block; width: 100%; max-width: 256px; height: auto; aspect-ratio: 1; object-fit: contain; align-self: center; }
 .shop-card-name { font-weight: 700; font-size: 1.1rem; }
 .shop-card-price { font-weight: 600; }
+.shop-old-price { color: #555e68; font-weight: 400; margin-inline-end: .3em; }
 .shop-card-detail { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 2rem; padding: 1.5rem; max-width: 960px; }
 .shop-detail-image img { max-width: 100%; height: auto; object-fit: contain; }
 .shop-detail-content h1 { margin: 0 0 1rem; }
