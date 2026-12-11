@@ -17,6 +17,9 @@ from gdo.base.util.href import href
 
 
 _GITHUB_REPO_LINE = re.compile(r'^GitHub: (https://github\.com/([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+))$', re.MULTILINE)
+_NEW_BADGE_STAR = ('<svg class="shop-new-star" viewBox="0 0 24 24" aria-hidden="true" data-gdo-glint>'
+                   '<path fill="currentColor" d="M12 1l2.8 7.2 7.7.5-6 4.8 2 7.5-6.5-4.3L5.5 21l2-7.5-6-4.8 7.7-.5z"/>'
+                   '</svg>')
 
 
 def _render_long_description(text):
@@ -43,6 +46,7 @@ class GDO_ShopProduct(WithTranslation, GDO):
             GDT_MoneyAmount('product_cost').min(0),
             GDT_String('product_tax_category').maxlen(64),
             GDT_Bool('product_published').not_null().initial('0'),
+            GDT_Bool('product_show_as_new').not_null().initial('0'),
             GDT_Bool('product_catalogue').not_null().initial('1'),
             GDT_Bool('product_packaging').not_null().initial('0'),
             GDT_Bool('product_needs_shipping').not_null().initial('0'),
@@ -66,6 +70,8 @@ class GDO_ShopProduct(WithTranslation, GDO):
         from gdo.shop.ProductImage import product_image
         translations = translations or {}
         name = html(translations.get('product_name', self.gdo_val('product_name')) or '')
+        badge = (f'<span class="shop-new-badge">{_NEW_BADGE_STAR}{html(t("shop_product_new"))}</span>'
+                 if self.gdo_val('product_show_as_new') == '1' else '')
         current_price = self.gdo_val('product_price')
         price = f'{html(display_price(current_price))} EUR'
         old_price = self.gdo_val('product_old_price')
@@ -78,7 +84,7 @@ class GDO_ShopProduct(WithTranslation, GDO):
         if not detailed:
             url = html(href('shop', 'product', positional=(self.gdo_val('product_slug'),)))
             return (f'<article class="shop-card"><a class="shop-card-link" href="{url}">'
-                    f'{picture}<span class="shop-card-name">{name}</span>'
+                    f'{picture}<span class="shop-card-name">{name}</span>{badge}'
                     f'<span class="shop-card-price">{price}</span></a></article>')
         description = html(translations.get('product_description', self.gdo_val('product_description')) or '')
         long_text = translations.get('product_long_description', self.gdo_val('product_long_description'))
@@ -87,8 +93,9 @@ class GDO_ShopProduct(WithTranslation, GDO):
         status = html(availability)
         action = (f'<a class="shop-detail-buy" href="{html(add_url)}">{html(add_label)}</a>'
                   if add_url else '')
-        return (f'<article class="shop-card shop-card-detail"><div class="shop-detail-image">{picture}</div>'
-                f'<div class="shop-detail-content"><h1>{name}</h1>'
+        detail_picture = f'<div class="shop-detail-image">{picture}</div>' if picture else ''
+        return (f'<article class="shop-card shop-card-detail">{detail_picture}'
+                f'<div class="shop-detail-content"><h1>{name}</h1>{badge}'
                 f'<p class="shop-detail-description">{description}</p>'
                 f'<p class="shop-card-price">{price}</p><p class="shop-detail-status">{status}</p>'
                 f'{action}{long_description}</div></article>')

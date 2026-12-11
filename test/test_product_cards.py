@@ -37,6 +37,23 @@ class ProductCardsTest(GDOTestCase):
         method._product_title = 'Duck & <Friends>'
         self.assertEqual('Duck &amp; &lt;Friends&gt;', method.gdo_render_title())
 
+    def test_new_flag_shows_decorative_star_and_localized_label_on_both_cards(self):
+        item = MagicMock()
+        fields = {'product_slug': 'duck', 'product_name': 'Duck', 'product_price': '10.00'}
+        item.gdo_val.side_effect = fields.get
+        with (patch('gdo.shop.ProductImage.product_image', return_value=None),
+              patch('gdo.shop.GDO_ShopProduct.href', return_value='/product'),
+              patch('gdo.shop.GDO_ShopProduct.t', return_value='Neu') as translate):
+            for value in ('0', '1'):
+                fields['product_show_as_new'] = value
+                for detailed in (False, True):
+                    with self.subTest(value=value, detailed=detailed):
+                        card = GDO_ShopProduct.render_card(item, detailed=detailed)
+                        self.assertEqual(value == '1', 'class="shop-new-badge"' in card)
+                        self.assertEqual(value == '1', 'aria-hidden="true"' in card)
+                        self.assertEqual(value == '1', 'Neu</span>' in card)
+            translate.assert_called_with('shop_product_new')
+
     def test_description_excerpt_collapses_whitespace_and_keeps_a_hard_limit(self):
         self.assertEqual('Short description', product.description_excerpt('  Short\n description  '))
         self.assertEqual('a' * 191 + '…', product.description_excerpt('a' * 220))

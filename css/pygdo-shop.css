@@ -5,10 +5,13 @@
 .shop-card-link:hover, .shop-card-link:focus-visible { outline: 2px solid #398dca; outline-offset: -2px; }
 .shop-card-link img { display: block; width: 100%; max-width: 256px; height: auto; aspect-ratio: 1; object-fit: contain; align-self: center; }
 .shop-card-name { font-weight: 700; font-size: 1.1rem; }
+.shop-new-badge { display: inline-flex; align-items: center; gap: .3em; align-self: flex-start; width: fit-content; padding: .15rem .5rem; border-radius: .3rem; background: #fff1bc; color: #513900; font-size: .85rem; font-weight: 700; }
+.shop-new-star { width: 1em; height: 1em; color: #8a5700; }
 .shop-card-price { font-weight: 600; }
 .shop-old-price { color: #555e68; font-weight: 400; margin-inline-end: .3em; }
 .shop-card-detail { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 2rem; padding: 1.5rem; max-width: 960px; }
 .shop-detail-image img { max-width: 100%; height: auto; object-fit: contain; }
+.shop-detail-content:only-child { grid-column: 1 / -1; }
 .shop-detail-content h1 { margin: 0 0 1rem; }
 .shop-detail-description, .shop-detail-long-description { white-space: pre-wrap; line-height: 1.6; }
 .shop-detail-buy { display: inline-block; padding: .7rem 1rem; background: #1665a6; color: white; border-radius: .3rem; }
