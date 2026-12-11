@@ -51,6 +51,13 @@ class module_shop(GDO_Module):
     def gdo_dependencies(self):
         return ['user', 'form', 'table', 'currency', 'tax', 'payment', 'file', 'language', 'billing', 'pdf', 'address']
 
+    def gdo_friendencies(self):
+        return ['downloads']
+
+    def gdo_shop_after_payment_actions(self):
+        from gdo.shop.ShopDownload import ShopDownload
+        return {ShopDownload.ACTION: ShopDownload}
+
     def gdo_admin_links(self):
         from gdo.ui.GDT_Link import GDT_Link
         return [GDT_Link().href(self.href('manage')).text('shop_manage_link')]
