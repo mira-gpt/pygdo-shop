@@ -165,6 +165,7 @@ class MySQLConcurrencyTest(GDOTestCase):
         if Application.config('db.name') != 'pygdo_test':
             self.skipTest('requires the isolated pygdo_test schema')
         prefix = 'shoptest_' + uuid.uuid4().hex[:16]
+        self.enterContext(patch.object(GDO_ShopProduct, 'translation_table_id', return_value=None))
         models = MODELS
         names = [prefix + '_' + str(i) for i in range(len(models))]
         self.assertTrue(all(re.fullmatch(r'shoptest_[0-9a-f]{16}_(?:[0-9]|1[0-4])', name) for name in names))

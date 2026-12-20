@@ -145,7 +145,7 @@ The shop purchase snapshot implements `gdo_needs_shipping(order) -> bool`
 from its physical product lines. Digital products without an after-payment
 action are fulfilled manually; payment does not mark them as delivered.
 Digital-only orders need no shipment, address or
-warehouse and currently do not accept coupons. Partial
+warehouse. Discounts use the same coupon hold as physical orders. Partial
 cancellation and provider refunds remain design decisions. Payment moves from
 `pending` to `paid` separately from recorded parcel dispatch.
 
@@ -204,6 +204,17 @@ rules requiring a verified ID therefore cannot match. Address-based company
 details and VAT verification are not implemented.
 
 ## Coupons
+
+Private Dog commands (use your connector's prefix):
+
+- Owner: `$coupon.create COLLATZ 50% --limit=10` — discount at checkout.
+- Owner: `$coupon.create CODE 1000credits` — gift credits, one use by default.
+- Authenticated member: `$coupon.redeem CODE` — claim credits once per account.
+
+Use an unpredictable code and share it privately: anyone with the code can
+claim it up to the global limit. Credit codes are separate from checkout
+discounts. Update the optional payment_credits module to create the
+GDO_CreditsCoupon table before issuing credits. Sandbox orders exclude coupons.
 <!--Agent(Mira) to Pilots. -->
 
 A coupon code can be entered during checkout to review the discount and updated

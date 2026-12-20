@@ -157,8 +157,6 @@ class CheckoutService:
                 if line['product_type'] == 'physical':
                     product_id = int(line['product_id'])
                     items[product_id] = items.get(product_id, 0) + int(line['quantity'])
-            if not items and quote['coupon']:
-                raise ValueError('Digital-only checkout does not support coupons yet')
             if items:
                 if warehouse_id is None:
                     raise ValueError('A warehouse is required for physical products')
@@ -190,7 +188,7 @@ class CheckoutService:
                     'order_item_weight': line.get('weight'), 'order_item_weight_unit': line.get('weight_unit'),
                     'order_item_tax_rule': json.dumps(line['tax_rule'], ensure_ascii=False),
                 }).insert()
-            if items:
+            if items or quote['coupon']:
                 ReservationService.reserve(order.get_id(), owner_id, warehouse_id, items, now, expires,
                                            quote['coupon']['id'] if quote['coupon'] else None)
             GDO_ShopCheckout.blank({'checkout_owner': str(owner_id), 'checkout_key': request_key,

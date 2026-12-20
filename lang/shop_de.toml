@@ -1,3 +1,8 @@
+shop_coupon_created = "Gutschein erstellt: %s, Limit: %s."
+shop_coupon_redeemed = "%s Credits gutgeschrieben."
+shop_coupon_unavailable = "Gutschein nicht verfügbar oder ungültige Eingabe."
+mt_shop_coupon_create = "Gutschein erstellen"
+mt_shop_coupon_redeem = "Credits-Gutschein einlösen"
 mt_shop_products = "Produkte"
 mt_shop_product = "Produkt"
 md_shop_product = "Produktdetails."

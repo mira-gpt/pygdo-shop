@@ -107,7 +107,7 @@ class GDO_ShopPurchase(GDO, WithOrdering):
         db.query('SAVEPOINT shop_capture_fulfilment')
         failure = 'reservation_mismatch'
         try:
-            if items:
+            if items or coupon_id:
                 result = ReservationService.consume(order.get_id(), user.get_id(), self.gdo_val('purchase_warehouse'),
                                                     items, datetime.now(timezone.utc), coupon_id)
                 if result == 'expired':
@@ -115,8 +115,6 @@ class GDO_ShopPurchase(GDO, WithOrdering):
                     raise ValueError('Stock reservation expired')
                 if result not in ('consumed', 'already_consumed'):
                     raise ValueError('Could not consume stock reservation')
-            elif coupon_id:
-                raise ValueError('Digital-only capture has an unexpected coupon')
             failure = 'unsupported_fulfilment'
             if expected_actions:
                 self._execute_after_payment(order, expected_actions)

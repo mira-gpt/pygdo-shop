@@ -83,6 +83,7 @@ class TemporaryMySQLTest(GDOTestCase):
         self.create_temporary_tables(db, GDO_Order, GDO_PaymentJournal, GDO_ShopPaymentException,
                                      GDO_ShopReservation, GDO_ShopCouponUse, GDO_ShopCoupon,
                                      GDO_ShopWarehouse, GDO_ShopProduct, GDO_ShopStock)
+        self.enterContext(patch.object(GDO_ShopProduct, 'translation_table_id', return_value=None))
         now = datetime.now(timezone.utc)
         expires = now + timedelta(minutes=10)
         warehouse = GDO_ShopWarehouse.blank({'warehouse_name': 'Test'}).insert()
@@ -142,6 +143,44 @@ class TemporaryMySQLTest(GDOTestCase):
             self.assertEqual('Source', item.translated('product_name', 'de'))
             item.delete()
             self.assertEqual('0', str(GDO_I18n.table().select('COUNT(*)').exec().fetch_val()))
+
+    def test_credit_coupon(self):
+        from gdo.core.GDO_UserSetting import GDO_UserSetting
+        from gdo.core.GDT_UserSetting import GDT_UserSetting
+        from gdo.payment_credits.GDT_Credits import GDT_Credits
+        from gdo.payment_credits.GDO_CreditsCoupon import GDO_CreditsCoupon
+        from gdo.payment_credits.GDO_CreditsGift import GDO_CreditsGift
+        from gdo.shop.method.coupon_create import coupon_create
+        from gdo.shop.method.coupon_redeem import coupon_redeem
+
+        Application.init_test(os.getcwd())
+        db = Application.db()
+        if not db or Application.config('db.name') != 'pygdo_test':
+            self.skipTest('isolated pygdo_test database unavailable')
+        self.enterContext(patch.dict(GDT_UserSetting.KNOWN, credits=GDT_Credits('credits')))
+        self.create_temporary_tables(db, GDO_CreditsCoupon, GDO_CreditsGift, GDO_UserSetting)
+
+        def run(method, uid, reward='1000credits'):
+            method._env_user = MagicMock()
+            method._env_user.get_id.return_value = str(uid)
+            method.has_permission = MagicMock(return_value=True)
+            method._raw_args.add_cli_line(['DEMO', reward, '--limit=2'] if isinstance(method, coupon_create) else ['DEMO'])
+            method.reply = lambda key, args: args
+            method.err = lambda key: False
+            with patch(f'{method.__module__}.module_enabled', return_value=True):
+                return method.gdo_execute()
+
+        self.assertFalse(run(coupon_create(), 1, '0credits'))
+        self.assertTrue(run(coupon_create(), 1))
+        self.assertFalse(run(coupon_create(), 1))
+        with patch.object(GDO_CreditsCoupon, 'increase', side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                run(coupon_redeem(), 2)
+        self.assertEqual((1000,), run(coupon_redeem(), 2))
+        self.assertFalse(run(coupon_redeem(), 2))
+        self.assertEqual((1000,), run(coupon_redeem(), 3))
+        self.assertFalse(run(coupon_redeem(), 4))
+        self.assertEqual('1000', GDO_UserSetting.table().get_by_id('2', 'credits').gdo_val('uset_val'))
 
     def test_cart_round_trip(self):
         Application.init_test(os.getcwd())
@@ -736,19 +775,34 @@ class TemporaryMySQLTest(GDOTestCase):
             digital_cart = GDO_ShopCart.blank({'cart_owner': '54321'})
             digital_details = {'billing_name': 'Digital Buyer', 'billing_address': 'Invoice address',
                                'billing_country': 'DE', 'customer_type': 'private'}
+            from gdo.shop.method.coupon_create import coupon_create
+            command = coupon_create()
+            command._env_user = staff
+            command.has_permission = MagicMock(return_value=True)
+            command._raw_args.add_cli_line(['COLLATZ', '50%'])
+            command.reply = MagicMock()
+            command.gdo_execute()
+            digital_details['coupon'] = 'COLLATZ'
             digital_quote = CheckoutService.calculate(digital_cart, digital_user, digital_details, checkout_now)
+            self.assertEqual(Decimal('1'), Decimal(digital_quote['discount']))
             digital_fp = QuoteService.fingerprint(digital_quote, None)
             digital_order = CheckoutService.accept(digital_user, None, digital_details, digital_fp,
                                                    'digital-checkout-01', checkout_now)
             self.assertIsNone(GDO_ShopReservation.table().select()
                               .where(f'reservation_order={int(digital_order.get_id())}')
                               .first().nocache().exec().fetch_object())
+            def digital_hold():
+                return GDO_ShopCouponUse.table().get_by_id(digital_order.get_id()).gdo_val('cu_state')
+            self.assertEqual('held', digital_hold())
             with patch.object(GDO_Order, 'gdo_value', lambda order, name:
                               digital_user if name == 'order_user' else original_value(order, name)), \
-                    patch('gdo.payment.GDO_Order.ModuleLoader.instance', return_value=loader):
+                    patch('gdo.payment.GDO_Order.ModuleLoader.instance', return_value=loader), \
+                    patch('gdo.shop.GDO_ShopPurchase.datetime') as clock:
+                clock.now.return_value = checkout_now
                 self.assertFalse(digital_order.get_item().gdo_needs_shipping(digital_order))
                 self.assertTrue(asyncio.run(digital_order.complete('digital-capture-01', processor='test')))
             self.assertEqual('paid', digital_order.gdo_val('order_status'))
+            self.assertEqual('consumed', digital_hold())
             test_payment = module_payment()
             test_values = {'payment_mode': 'sandbox'}
             config.sandbox_product_id.return_value = int(download.get_id())

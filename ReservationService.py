@@ -32,11 +32,15 @@ class ReservationService:
         if owns:
             db.begin()
         try:
-            stock_new = StockService.reserve(order_id, owner_id, warehouse_id, items, now, expires)
+            stock_new = StockService.reserve(order_id, owner_id, warehouse_id, items, now, expires) if items else None
             if coupon_id is not None:
                 coupon_new = ReservationService._reserve_coupon(order_id, owner_id, coupon_id, now, expires)
-                if coupon_new != stock_new:
+                if stock_new is None:
+                    stock_new = coupon_new
+                elif coupon_new != stock_new:
                     raise ValueError('Inconsistent prior reservations')
+            elif not items:
+                raise ValueError('Nothing to reserve')
             else:
                 existing = (GDO_ShopCouponUse.table().select().where(f'cu_order={int(order_id)}')
                             .for_update().first().nocache().exec().fetch_object())
@@ -95,9 +99,11 @@ class ReservationService:
         When called inside payment completion, the caller owns the transaction
         and must persist any late-capture exception in that same transaction.
         """
-        order_id, owner_id, warehouse_id = int(order_id), int(owner_id), int(warehouse_id)
+        order_id, owner_id = int(order_id), int(owner_id)
+        warehouse_id = int(warehouse_id) if items else None
         now = StockService._utc(now)
-        if (min(order_id, owner_id, warehouse_id) <= 0 or not items or
+        if (min(order_id, owner_id) <= 0 or (warehouse_id is not None and warehouse_id <= 0) or
+                (not items and not coupon_id) or
                 any(type(pid) is not int or pid <= 0 or type(qty) is not int or qty <= 0
                     for pid, qty in items.items())):
             raise ValueError('Invalid reservation consumption')
@@ -110,10 +116,11 @@ class ReservationService:
                      .for_update().first().nocache().exec().fetch_object())
             if not order or order.gdo_val('order_status') not in ('pending', 'paid'):
                 raise ValueError('Order not found')
-            warehouse = (GDO_ShopWarehouse.table().select().where(f'warehouse_id={warehouse_id}')
-                         .for_update().first().nocache().exec().fetch_object())
-            if not warehouse:
-                raise ValueError('Warehouse not found')
+            if items:
+                warehouse = (GDO_ShopWarehouse.table().select().where(f'warehouse_id={warehouse_id}')
+                             .for_update().first().nocache().exec().fetch_object())
+                if not warehouse:
+                    raise ValueError('Warehouse not found')
             result = (GDO_ShopReservation.table().select().where(f'reservation_order={order_id}')
                       .order('reservation_product ASC').for_update().nocache().exec())
             rows = []
