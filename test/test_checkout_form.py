@@ -82,6 +82,24 @@ class CheckoutFormTest(GDOTestCase):
         self.assertIn('Deliver to: Example 1 (DE)', method._quote_summary)
         self.assertIn('cart stays unchanged', method._quote_summary)
 
+    def test_free_gift_preview_explains_immediate_redemption(self):
+        method = checkout().env_user(MagicMock())
+        form = GDT_Form()
+        method.gdo_create_form(form)
+        method.get_form = MagicMock(return_value=form)
+        method.parameter = MagicMock()
+        method._details = MagicMock(return_value={'coupon': 'GIFT'})
+        method._warehouse = MagicMock(return_value=None)
+        method.render_page = MagicMock()
+        quote = {'coupon': {'id': 1}, 'total': '0.00', 'tax_context': {
+            'billing_country': 'DE', 'customer_type': 'private'}}
+        with patch('gdo.shop.method.checkout.GDO_ShopCart.blank'), \
+                patch('gdo.shop.method.checkout.CheckoutService.calculate', return_value=quote), \
+                patch('gdo.shop.method.checkout.QuoteService.describe', return_value='Gift'), \
+                patch('gdo.shop.method.checkout.QuoteService.fingerprint', return_value='f' * 64):
+            method.preview()
+        self.assertIn('No payment is needed', method._quote_summary)
+
     def test_accept_delegates_and_redirects_to_order_confirmation(self):
         method = checkout()
         method._env_user = MagicMock()

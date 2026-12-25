@@ -129,7 +129,9 @@ class CheckoutService:
             cart = (GDO_ShopCart.table().select().where(f'cart_owner={owner_id}')
                     .for_update().first().nocache().exec().fetch_object())
             if not cart:
-                raise ValueError('Cart not found')
+                if not details.get('coupon'):
+                    raise ValueError('Cart not found')
+                cart = GDO_ShopCart.blank({'cart_owner': str(owner_id)}).insert()
             requests = GDO_ShopCheckout.table()
             existing = (requests.select().where(f'checkout_owner={owner_id} AND '
                         f'checkout_key={requests.quote(request_key)}').for_update()
@@ -165,14 +167,17 @@ class CheckoutService:
                 if not warehouse or warehouse.gdo_val('warehouse_active') != '1':
                     raise ValueError('Warehouse is unavailable')
             expires = now + timedelta(minutes=15)
-            quote['reservation_expires'] = expires.strftime('%Y-%m-%d %H:%M:%S UTC')
+            free = (environment == 'live' and quote['coupon'] is not None and not items
+                    and Decimal(quote['total']) == 0)
+            if not free:
+                quote['reservation_expires'] = expires.strftime('%Y-%m-%d %H:%M:%S UTC')
             purchase = GDO_ShopPurchase.blank({'purchase_owner': str(owner_id),
                                                'purchase_warehouse': str(warehouse_id) if items else None,
                                                'purchase_coupon': str(quote['coupon']['id']) if quote['coupon'] else None,
                                                'purchase_quote': json.dumps(quote, ensure_ascii=False)})
             purchase._checkout_authorized = True
             try:
-                order = GDO_Order.create_for(purchase, user, environment=environment)
+                order = GDO_Order.create_for(purchase, user, environment=environment, allow_zero=free)
             finally:
                 purchase._checkout_authorized = False
             for line in quote['lines']:
@@ -195,6 +200,16 @@ class CheckoutService:
                                     'checkout_fingerprint': fingerprint, 'checkout_order': str(order.get_id())}).insert()
             if invoice is not None:
                 InvoiceService.issue(owner_id, f'shop:{order.get_id()}', invoice)
+            if free:
+                # No provider capture: the coupon, entitlement and order commit together.
+                result = ReservationService.consume(order.get_id(), owner_id, None, {}, now, quote['coupon']['id'])
+                if result != 'consumed':
+                    raise ValueError('Could not redeem gift coupon')
+                actions = [(int(line['product_id']), line['quantity'], line['after_paid'])
+                           for line in quote['lines'] if line.get('after_paid')]
+                if actions:
+                    purchase._execute_after_payment(order, actions)
+                order.save_vals({'order_status': 'paid', 'order_processor': 'coupon'})
             db.commit()
             return order
         except BaseException:

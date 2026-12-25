@@ -1,3 +1,34 @@
+.shop-card.shop-coupon {
+    max-width: 46rem;
+    margin: .75rem auto;
+    padding: clamp(1rem, 3vw, 1.75rem);
+    color: #203047;
+    border-top: .3rem solid #dfa13b;
+    box-shadow: 0 .35rem 1.3rem #142b4712;
+    overflow-wrap: anywhere;
+}
+.shop-coupon header, .shop-coupon dl, .shop-coupon-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem 1.5rem;
+}
+.shop-coupon header { justify-content: space-between; }
+.shop-coupon h1 { font: bold 1.65rem monospace; letter-spacing: .04em; margin: .25rem 0 0; }
+.shop-coupon header span { border-radius: 2rem; padding: .25rem .75rem; font-size: .9rem; font-weight: 600; }
+.shop-coupon-enabled { background: #def6e9; color: #126041; }
+.shop-coupon-disabled { background: #edf0f5; color: #475569; }
+.shop-coupon small, .shop-coupon dt { font-weight: 500; font-size: .9rem; color: #53647b; }
+.shop-coupon dl { padding-bottom: 1rem; margin: 1rem 0; border-bottom: 1px dashed #afbdce; }
+.shop-coupon dd { margin: 0; font-weight: 600; }
+.shop-coupon h2 { font-size: 1rem; margin: 1rem 0 .5rem; }
+.shop-coupon-row { background: #f2f6fa; border-radius: .4rem; margin-top: .35rem; padding: .85rem; }
+.shop-coupon-row strong { flex: 1 1 12rem; }
+.shop-coupon-row b { color: #126041; }
+.shop-coupon a.shop-coupon-remove { color: #a32932; font-size: .9rem; }
+.shop-coupon footer a { text-decoration: none; }
+.shop-coupon footer a:hover { text-decoration: underline; }
+
 [data-shop-full-image] { cursor: zoom-in; }
 .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 1.25rem; align-items: stretch; }
 .shop-card { border: 1px solid #dedede; border-radius: .6rem; overflow: hidden; background: #fff; }

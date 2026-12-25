@@ -1,4 +1,4 @@
-from gdo.core.GDT_Object import GDT_Object
+from gdo.core.GDT_ObjectSelect import GDT_ObjectSelect
 from gdo.core.GDT_UInt import GDT_UInt
 from gdo.currency.GDT_MoneyAmount import GDT_MoneyAmount
 from gdo.shop.ShopParamForm import ShopParamForm
@@ -15,8 +15,8 @@ class coupon_item_set(ShopParamForm):
         return False
 
     def gdo_parameters(self):
-        return [GDT_Object('coupon').table(GDO_ShopCoupon.table()).not_null().positional(),
-                GDT_Object('product').table(GDO_ShopProduct.table()).not_null().positional(),
+        return [GDT_ObjectSelect('coupon').table(GDO_ShopCoupon.table()).autocomplete().not_null().positional(),
+                GDT_ObjectSelect('product').table(GDO_ShopProduct.table()).autocomplete().not_null().positional(),
                 GDT_UInt('quantity').min(1).not_null().positional(),
                 GDT_MoneyAmount('unit_price').min(0).not_null().positional()]
 

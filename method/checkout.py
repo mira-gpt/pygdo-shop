@@ -91,6 +91,9 @@ class checkout(MethodForm):
             lines.append(f"Billing country: {context['billing_country']}; customer type: {context['customer_type']}")
             if context.get('shipping_address'):
                 lines.append('Preview only. Accepting reserves stock before payment.')
+            elif quote.get('coupon') and quote['total'] == '0.00':
+                self.get_form().actions().get_field('accept').text('shop_checkout_gift_accept')
+                lines.append('Confirming redeems the coupon immediately. No payment is needed.')
             lines.append('Your cart stays unchanged after ordering; a new checkout can create another order.')
             self._quote_summary = '\n'.join(lines)
         except (ValueError, TypeError):

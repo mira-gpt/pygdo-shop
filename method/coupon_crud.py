@@ -1,4 +1,7 @@
 from gdo.base.Application import Application
+from gdo.base.util.href import href
+from gdo.core.GDT_Container import GDT_Container
+from gdo.ui.GDT_Button import GDT_Button
 from gdo.form.MethodCrud import MethodCrud
 from gdo.shop.CouponAdminService import CouponAdminService
 from gdo.shop.GDO_ShopCoupon import GDO_ShopCoupon
@@ -27,6 +30,10 @@ class coupon_crud(MethodCrud):
             return self.err('shop_coupon_admin_invalid')
         coupon = self.gdo_table().blank(values).insert()
         self.msg('msg_crud_created', (coupon.render_class_name(), coupon.render_name()))
+        if Application.IS_HTTP and self._raw_args.get_mode().is_html():
+            reward = (GDT_Button('reward').text('shop_manage_coupon_items')
+                      .href(href('shop', 'coupon_item_set', positional=(int(coupon.get_id()),))))
+            return GDT_Container().vertical().add_fields(reward, self.get_form())
         return self.get_form()
 
     def on_update(self):

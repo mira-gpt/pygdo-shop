@@ -222,6 +222,14 @@ total. A merchant configures one or more effects:
 a percentage discount, a fixed amount such as EUR 50 off, or multiple item rewards.
 Coupons can have validity dates and an optional redemption limit.
 
+For a single digital gift, set a redemption limit of one and attach one
+reward product at unit price 0, without a cart-wide discount. The recipient
+can open checkout from an empty cart, enter the code and review the total.
+Confirming a live, coupon-covered digital order at EUR 0 consumes the coupon,
+issues the invoice and fulfils the order in one transaction. The order is
+marked paid with processor `coupon` and no external capture. Billing and tax
+configuration are still required. Other cart items are priced as usual.
+
 ## Coupon Rules
 <!--Agent(Mira) to Agents. -->
 

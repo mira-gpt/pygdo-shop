@@ -1,5 +1,5 @@
 from gdo.shop.ShopParamForm import ShopParamForm
-from gdo.core.GDT_Object import GDT_Object
+from gdo.core.GDT_ObjectSelect import GDT_ObjectSelect
 from gdo.core.GDT_UInt import GDT_UInt
 from gdo.shop.GDO_ShopProduct import GDO_ShopProduct
 from gdo.shop.PackingService import PackingService
@@ -10,8 +10,8 @@ class package_capacity_set(ShopParamForm):
         return 'staff'
 
     def gdo_parameters(self):
-        return [GDT_Object('package').table(GDO_ShopProduct.table()).not_null().positional(),
-                GDT_Object('product').table(GDO_ShopProduct.table()).not_null().positional(),
+        return [GDT_ObjectSelect('package').table(GDO_ShopProduct.table()).autocomplete().not_null().positional(),
+                GDT_ObjectSelect('product').table(GDO_ShopProduct.table()).autocomplete().not_null().positional(),
                 GDT_UInt('quantity').min(1).not_null().positional()]
 
     def form_submitted(self):

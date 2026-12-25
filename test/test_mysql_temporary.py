@@ -75,6 +75,69 @@ class TemporaryMySQLTest(GDOTestCase):
                 db.create_table(table)
                 self.addCleanup(original, f'DROP TEMPORARY TABLE IF EXISTS {table.gdo_table_name()}')
 
+    def test_reward_autocomplete(self):
+        from gdo.shop.method.coupon_item_set import coupon_item_set
+        from gdo.core.method.object_completion import object_completion
+        from gdo.core.GDO_User import GDO_User
+
+        Application.init_test(os.getcwd())
+        db = Application.db()
+        if not db or Application.config('db.name') != 'pygdo_test':
+            self.skipTest('isolated pygdo_test database unavailable')
+        self.create_temporary_tables(db, GDO_ShopProduct, GDO_ShopCoupon, GDO_ShopCouponItem)
+        self.enterContext(patch.object(GDO_ShopProduct, 'translation_table_id', return_value=None))
+        product = GDO_ShopProduct.blank({'product_slug': 'debug', 'product_name': "Giz's <Kit>",
+                                         'product_description': 'excluded',
+                                         'product_price': '10', 'product_published': '1'}).insert()
+        coupon = GDO_ShopCoupon.blank({'coupon_code': 'PRESENT', 'coupon_enabled': '1'}).insert()
+        CouponAdminService.set_reward(coupon.get_id(), product.get_id(), 1, '0')
+        user = MagicMock()
+        user.get_id.return_value = '42'
+        self.enterContext(patch.object(GDO_User, 'current', return_value=user))
+        reward = coupon_item_set()
+        reward._raw_args.pargs = [str(coupon.get_id())]
+        fields = reward.parameters()
+        self.assertEqual('PRESENT', fields['coupon'].get_value().render_name())
+        with patch.object(Application, 'current_href', return_value='/shop.coupon_item_set.1.html'):
+            action = reward.get_form().get_href()
+        self.assertEqual('/shop.coupon_item_set.html', action.split('?')[0])
+        second = GDO_ShopCoupon.blank({'coupon_code': 'SECOND', 'coupon_enabled': '1'}).insert()
+        post = coupon_item_set()
+        post._raw_args.add_path_vars(action.split('?')[0])
+        post._raw_args.resolve_web_path_args(post)
+        post.input('coupon', str(second.get_id())).input('product', str(product.get_id()))
+        post.input('quantity', '1').input('unit_price', '0')
+        with patch.object(CouponAdminService, 'set_reward') as save, patch.object(post, 'reply'):
+            post.form_submitted()
+            save.assert_called_once_with(second.get_id(), product.get_id(), 1, '0')
+        loader = self.enterContext(patch('gdo.core.method.object_completion.ModuleLoader.instance'))
+        module = loader.return_value.get_module.return_value
+        module.get_method_klasses.return_value = {'coupon_item_set': coupon_item_set}
+        module.gdo_method_connectors.return_value = 'web'
+        server = MagicMock()
+        server.get_connector.return_value.get_name.return_value = 'web'
+        user.is_system.return_value = False
+        user.is_authenticated.return_value = True
+        permission = self.enterContext(patch('gdo.core.GDO_Permission.GDO_Permission.has_permission', return_value=True))
+        self.enterContext(patch.object(coupon_item_set, '_disabled_in_server', return_value=False))
+        for scope, term, row in [('product', 'present', product), ('product', 'debug', product),
+                                 ('coupon', 'debug', coupon), ('coupon', 'present', coupon),
+                                 ('coupon', 'excluded', None), ('product', 'excluded', None)]:
+            method = object_completion().env_user(user).env_server(server)
+            for name, value in fields[scope].gdo_completion_data().items():
+                method.input(name, value)
+            method.input('q', term)
+            expected = [reward.object_lookups[scope].item(row)] if row else []
+            self.assertEqual(expected, method.gdo_execute().render_json())
+        permission.return_value = False
+        method.input('q', 'debug')
+        self.assertEqual([], method.gdo_completion_items())
+        fields['product'].val(str(product.get_id()))
+        markup = fields['product'].render_form()
+        self.assertIn('/core.object_completion.json', markup)
+        self.assertNotIn("Giz's <Kit>", markup)
+        self.assertIn('debug', markup)
+
     def test_terminal_unpaid_checkout_releases_stock_and_coupon_before_expiry(self):
         Application.init_test(os.getcwd())
         db = Application.db()
@@ -143,6 +206,60 @@ class TemporaryMySQLTest(GDOTestCase):
             self.assertEqual('Source', item.translated('product_name', 'de'))
             item.delete()
             self.assertEqual('0', str(GDO_I18n.table().select('COUNT(*)').exec().fetch_val()))
+
+    def test_free_digital_gift(self):
+        from gdo.gdo_website.ElevenDBGAfterPayment import ElevenDBGAfterPayment
+        from gdo.gdo_website.GDO_ElevenDBGLicense import GDO_ElevenDBGLicense
+
+        Application.init_test(os.getcwd())
+        db = Application.db()
+        if not db or Application.config('db.name') != 'pygdo_test':
+            self.skipTest('isolated pygdo_test database unavailable')
+        self.create_temporary_tables(
+            db, GDO_ShopProduct, GDO_ShopCart, GDO_ShopCartItem, GDO_Order, GDO_ShopReservation,
+            GDO_ShopCoupon, GDO_ShopCouponUse, GDO_ShopCouponEffect, GDO_ShopCouponItem,
+            GDO_ShopOrderItem, GDO_ShopCheckout, GDO_Invoice, GDO_ElevenDBGLicense)
+        self.enterContext(patch.object(GDO_ShopProduct, 'translation_table_id', return_value=None))
+        config = self.enterContext(patch('gdo.shop.CheckoutService.module_shop.instance')).return_value
+        config.get_config_val.return_value = 'DE123'
+        config.sandbox_product_id.return_value = 0
+        self.enterContext(patch.object(InvoiceService, 'issuer', return_value={'name': 'Shop', 'address': 'Test'}))
+        self.enterContext(patch('gdo.shop.CheckoutService.TaxApi.stored_rules', return_value=[
+            {'id': '1', 'rate': '19', 'effective_from': '2026-01-01', 'product_category': 'standard'}]))
+        provider = MagicMock()
+        provider.gdo_shop_after_payment_actions.return_value = {'elevendbg_license': ElevenDBGAfterPayment}
+        self.enterContext(patch('gdo.shop.GDT_AfterPayment.ModuleLoader.instance')).return_value.enabled.return_value = [provider]
+        self.enterContext(patch.object(module_payment, 'instance', return_value=None))
+        product = GDO_ShopProduct.blank({'product_slug': '11dbg', 'product_name': '11dbg',
+            'product_price': '119', 'product_published': '1', 'product_needs_shipping': '0',
+            'product_tax_category': 'standard', 'prod_after_paid': '{"action":"elevendbg_license"}'}).insert()
+        coupon = GDO_ShopCoupon.blank({'coupon_code': 'GIFT', 'coupon_enabled': '1', 'coupon_limit': '1'}).insert()
+        CouponAdminService.set_reward(coupon.get_id(), product.get_id(), 1, '0')
+        user = MagicMock()
+        user.get_id.return_value = '12345'
+        user.get_lang_iso.return_value = 'en'
+        details = {'billing_name': 'Buyer', 'billing_address': 'Test address', 'billing_country': 'DE',
+                   'customer_type': 'private', 'coupon': 'GIFT'}
+        now = datetime.now(timezone.utc)
+        cart = GDO_ShopCart.blank({'cart_owner': '12345'})
+        quote = CheckoutService.calculate(cart, user, details, now)
+        self.assertEqual('0.00', quote['total'])
+        args = (user, None, details, QuoteService.fingerprint(quote, None), 'gift-checkout-001', now)
+        with patch.object(ElevenDBGAfterPayment, 'execute_paid', side_effect=ValueError('licence failed')):
+            with self.assertRaisesRegex(ValueError, 'licence failed'):
+                CheckoutService.accept(*args)
+        for cls in (GDO_Order, GDO_Invoice, GDO_ShopCouponUse, GDO_ShopCheckout, GDO_ElevenDBGLicense):
+            self.assertIsNone(cls.table().select().first().nocache().exec().fetch_object())
+        order = CheckoutService.accept(*args)
+        self.assertEqual('paid', order.gdo_val('order_status'))
+        self.assertIsNone(order.gdo_val('order_capture_id'))
+        self.assertEqual('consumed', GDO_ShopCouponUse.table().get_by_id(order.get_id()).gdo_val('cu_state'))
+        self.assertEqual(order.get_id(), CheckoutService.accept(*args).get_id())
+        user.get_id.return_value = '54321'
+        with self.assertRaisesRegex(ValueError, 'redemption limit'):
+            CheckoutService.accept(*args)
+        licenses = list(GDO_ElevenDBGLicense.owned(12345).exec())
+        self.assertEqual([str(order.get_id())], [row.gdo_val('edbg_order') for row in licenses])
 
     def test_credit_coupon(self):
         from gdo.core.GDO_UserSetting import GDO_UserSetting
@@ -691,7 +808,12 @@ class TemporaryMySQLTest(GDOTestCase):
             self.assertIn(f'shop_coupon_item_row:{other.get_id()},1,', shown)
             with patch.object(Application, 'IS_HTTP', True), \
                     patch('gdo.shop.method.coupon_show.href', return_value='/action') as links:
-                show.gdo_execute()
+                card = show.gdo_execute().render_html()
+            self.assertIn('<h1>WELCOME</h1>', card)
+            self.assertIn('1 × Plate', card)
+            self.assertIn('shop_coupon_free', card)
+            self.assertIn('−10.00%', card)
+            self.assertIn('−2.00 EUR', card)
             removal_routes = [call.kwargs.get('positional') for call in links.call_args_list
                               if call.args[:2] == ('shop', 'coupon_entry_remove')]
             self.assertEqual(3, len(removal_routes))

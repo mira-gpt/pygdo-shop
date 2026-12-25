@@ -107,6 +107,8 @@ class cart(Method):
                 markup.append(f'<a class="shop-cart-primary" href="{html(href("shop", "checkout"))}">'
                               f'{label("shop_checkout_link")}</a>')
                 markup.append(f'<a href="{html(href("shop", "cart_pdf"))}">{label("mt_shop_cart_pdf")}</a>')
+            else:
+                markup.append(f'<a href="{html(href("shop", "checkout"))}">{label("shop_gift_checkout")}</a>')
             markup.append(f'<a href="{html(href("shop", "products"))}">{label("shop_browse_products")}</a></nav>')
         markup.append('</section>')
         return ''.join(markup)
